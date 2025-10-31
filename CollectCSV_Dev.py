@@ -1,8 +1,8 @@
 """
 @PERRY
 Bulid: 2024.09
-Update: 2025.10.22
-Version: Ver 1.8.7
+Update: 2025.10.29
+Version: Ver 1.8.8
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
 pip install: numpy/pandas/openpyxl/matplotlib/scipy
@@ -229,7 +229,9 @@ def CollectCSV_task():
     if Dict_kwargs_switch["sw_ToXLSX"]:
         logger.info("-"*num_SplitLine + f" Output XLSX")
         gpkf.SummaryCSV(Dir_CSVFolder=Dir_S2_Filtered, Path_Output=FileName_S2, 
-                        Pattern_ToRemove=Pattern_ToRemove, logger=logger)
+                        Pattern_ToRemove=Pattern_ToRemove, Font_Name="Calibri", Font_Size=11, 
+                        List_SheetName=['Summary'], FontSetting=False, BorderSideStyle=None, 
+                        logger=logger)
     else: logger.warning("The function of aggregating multiple CSV files into one XLSX file is not enabled\n")
 
     # ====================================================================== # Calculate CPK and output.
@@ -276,7 +278,10 @@ def CollectCSV_task():
             logger.info(f"> Write excel sheet: {SheetName_Summary}")
             df_CPK.to_excel(writer, sheet_name=SheetName_Summary, index=False)
             logger.info(f"Saving...")
-        
+        # 设置单元格格式
+        gpkf.SetCellsFont(Dir_XLSX=Dir_TempPath, List_SheetName=[SheetName_Summary], 
+                          Font_Name="Times New Roman", Font_Size=11 ,BorderSideStyle='thin')
+
         # 调用函数 >> 合并A列相同连续单元格
         logger.info("Merge column A with consecutive identical cells...")
         gpkf.MergeCommonCells(Dir_XLSX=Dir_TempPath, SheetName="Summary", Colmun="A", StartRow=1)

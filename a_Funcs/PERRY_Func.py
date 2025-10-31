@@ -430,8 +430,8 @@ Description: 将多个CSV文件汇总成1个XLSX文件
 '''
 def SummaryCSV(Dir_CSVFolder, Path_Output, 
                Pattern_ToRemove = r'^[a-zA-Z]*_|[FMNPRTW]{1}[0-9AB]{1}[0-9]{1}[AFMPSY]{1}[AC-EHILMP-TV-Z]{1}[0-9]{2}_|DoThink_|_[0-9]{8}_[0-9]{6}$', 
-               FontSetting=False, 
-               logger=CreateLogger, ECD='GB2312'):
+               List_SheetName=None, FontSetting=False, Font_Name="Times New Roman", Font_Size=11, BorderSideStyle=None, 
+               logger=logging.getLogger(__name__), ECD='GB2312'):
 
     # 创建一个 ExcelWriter 对象，指定输出文件和引擎
     logger.info(f"The Excel file is being written...")
@@ -451,8 +451,8 @@ def SummaryCSV(Dir_CSVFolder, Path_Output,
         logger.info(f"Saving...")
     if FontSetting: 
         # 设置XLSX文件中字体和字号
-        logger.info("Setting font...")
-        SetCellsFont(f"{Path_Output}.xlsx")
+        SetCellsFont(f"{Path_Output}.xlsx", 
+                     List_SheetName=List_SheetName, Font_Name=Font_Name, Font_Size=Font_Size, BorderSideStyle=BorderSideStyle)
     logger.info(f"> XLSX saved: {os.path.basename(Path_Output)}.xlsx\n")
 
 #======================================================================# << Function end
@@ -684,27 +684,37 @@ def MergeCommonCells(Dir_XLSX, SheetName='Summary', Colmun='A', StartRow=1):
 #======================================================================# << Function end
 #======================================================================# >> Function begin
 """设置XLSX文件中字体格式"""
-def SetCellsFont(Dir_XLSX, Font_Name="Arial", Font_Size=11):
+def SetCellsFont(Dir_XLSX, List_SheetName=None, Font_Name="Times New Roman", Font_Size=11, BorderSideStyle=None, 
+                 logger=logging.getLogger(__name__)):
     # 检查文件是否存在
     if not os.path.exists(Dir_XLSX):
-        return  print(f"Error: File '{Dir_XLSX}' does not exist.")
+        return  logger.warning(f"!! File '{Dir_XLSX}' does not exist.")
     
     # 加载工作簿
     workbook = openpyxl.load_workbook(Dir_XLSX)
     # 创建字体对象
     Cell_Font = openpyxl.styles.Font(name=Font_Name, size=Font_Size)
-    # 遍历所有工作表
-    for sheet_name in workbook.sheetnames:
-        worksheet = workbook[sheet_name]
-        # 获取有数据的区域
-        data_range = worksheet.dimensions
-        # 如果数据范围存在，则遍历该区域
-        if data_range:
-            for row in worksheet[data_range]:
+    border_side = openpyxl.styles.Side(border_style=BorderSideStyle, color='000000')
+    Cell_Border = openpyxl.styles.Border(left=border_side, right=border_side, top=border_side, bottom=border_side)
+    # 设置单元格格式（字体）
+    logger.info(f"Setting cell style...")
+    if List_SheetName is None:
+        # 遍历所有工作表
+        for sheet_name in workbook.sheetnames:
+            for row in workbook[sheet_name].iter_rows():
                 for cell in row:
                     cell.font = Cell_Font
-        else:
-            print(f"No data found in sheet '{sheet_name}'.")
+                    cell.border = Cell_Border
+    else:
+        # 遍历指定工作表(需检查工作表是否存在)
+        for sheet_name in List_SheetName:
+            if sheet_name in workbook.sheetnames:
+                for row in workbook[sheet_name].iter_rows():
+                    for cell in row:
+                        cell.font = Cell_Font
+                        cell.border = Cell_Border
+            else:
+                logger.warning(f"!! Sheet '{sheet_name}' does not existand has been skipped.")
 
     # 保存修改后的工作簿
     workbook.save(Dir_XLSX)
