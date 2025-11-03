@@ -20,3 +20,6 @@ logs
 # 忽略项目配置文件
 _1_Configurations.ini
 _2_CSVFiles.json
+
+# 忽略压缩包
+*.zip
