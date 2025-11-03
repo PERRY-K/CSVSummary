@@ -180,7 +180,9 @@ def MergeData(Path_ExcelFiles=[],
 
     # Merge the same type of data under different paths!!
     # 读取Excel文件数据并将所遍历数据追加至总数据变量中
-    df_Data = pd.read_csv(Path_ExcelFiles[0], sep=Str_Sep, encoding=ECD)
+    missing_values = ['-nan(ind)', '=-nan(ind)', 'nan', 'NaN', 'NAN', 'NULL', 'null', '', 'None', 'none', 'NONE', 
+                      'NA', 'na', 'Na', '#N/A', '#NUM!', '#VALUE!', '#NAME?']
+    df_Data = pd.read_csv(Path_ExcelFiles[0], sep=Str_Sep, na_values=missing_values, encoding=ECD)
     df_Spec = df_Data.iloc[0:3, :]
     if len(Path_ExcelFiles) > 1:
         for Pfs in Path_ExcelFiles[1:]:
@@ -598,6 +600,11 @@ def Plot_NormalDistribution(test_item, data, mean, L_Limit, U_Limit, Spec_Unit, 
 #======================================================================# >> Function begin
 """处理原始数据格式并计算CPK"""
 def Process_CSVData(filename, df_Data, Dir_SaveFig, FiguresFolderName="Normal_Distribution", SW_Plot=True, logger=CreateLogger):
+
+    # 若数据不足则抛出异常
+    if df_Data.shape[0] < 3:
+        raise ValueError('<<< The data is less than 3 lines and cannot be processed further!')
+
     # 初始化结果列表
     results = []
     # 提取规格单位后将其从df数据中清除
