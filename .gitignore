@@ -27,4 +27,5 @@ CSVSummary.spec
 /dist
 
 # 忽略压缩包
+/_BackUps
 *.zip

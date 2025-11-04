@@ -55,6 +55,7 @@ class CSVSummaryGUI:
 
     Geometry_Width = 890
     Geometry_Heigh = 850
+    str_Space = " " * 50
 
     def __init__(self, root):
         self.root = root
@@ -503,7 +504,7 @@ class CSVSummaryGUI:
     
     def add_json_item(self):
         """添加JSON项"""
-        new_item = simpledialog.askstring("添加项", "请输入新项名称:")
+        new_item = simpledialog.askstring("添加项", f"{self.str_Space}请输入新项名称:{self.str_Space}")
         if new_item:
             self.json_data["FileName_TestItem"].append(new_item)
             self.refresh_json_tree()
@@ -546,7 +547,7 @@ class CSVSummaryGUI:
         if selection:
             index = int(self.json_tree.item(selection[0])['values'][0]) - 1
             old_value = self.json_data["FileName_TestItem"][index]
-            new_value = simpledialog.askstring("编辑项", "修改项名称:", initialvalue=old_value)
+            new_value = simpledialog.askstring("编辑项", f"{self.str_Space}修改项名称:{self.str_Space}", initialvalue=old_value)
             if new_value:
                 self.json_data["FileName_TestItem"][index] = new_value
                 self.refresh_json_tree()
