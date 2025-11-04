@@ -1,7 +1,7 @@
 """
 @PERRY
 Bulid: 2024.09
-Update: 2025.10.29
+Update: 2025.11.04
 Version: Ver 1.8.8
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
@@ -18,6 +18,7 @@ import json
 import pandas as pd
 
 from a_Funcs import PERRY_Func as gpkf
+from a_Funcs import PERRY_Data2Report as gpk_d2r
 
 def CollectCSV_task():
     # 记录开始时间
@@ -245,8 +246,8 @@ def CollectCSV_task():
         logger.info(f"> Folder created: {Dir_S3_CPK}")
 
     # 调用函数 >>> 读取CSV文件路径与文件名称
-    List_ID, List_Data, List_CSVNames = gpkf.Get_CSVDataAndNames(Dir_DataForCPK, 
-                                                            str_ID1='Camera ID', str_ID2='Fuse ID', Str_Filter=Str_FN_Filter, logger=logger)
+    List_ID, List_Spec, List_Data, List_CSVNames = gpkf.Get_CSVDataAndNames(
+        Dir_DataForCPK, str_ID1='Camera ID', str_ID2='Fuse ID', Str_Filter=Str_FN_Filter, logger=logger)
 
     # 依次对符合要求的csv文件数据进行处理
     df_CPK = pd.DataFrame()
@@ -287,10 +288,11 @@ def CollectCSV_task():
         gpkf.MergeCommonCells(Dir_XLSX=Dir_TempPath, SheetName="Summary", Colmun="A", StartRow=1)
         logger.info(f"The merge is complete and the XLSX file is saved.")
 
-        # 调用函数 >> 输出CPK报告格式Sheet
-        gpkf.AACO_CPKSheet(Path_CPKFile=Dir_TempPath, 
-                           List_SheetName=List_SheetName, List_CSV=List_CSV, 
-                           start_cell="A10", logger=logger)
+        if Dict_kwargs_switch["sw_CalculateCPK_SaveData"]:
+            # 调用函数 >> 输出CPK报告格式Sheet的详细数据
+            gpk_d2r.AACO_CPKSheet(Path_CPKFile=Dir_TempPath, 
+                            List_SheetName=List_SheetName, List_Spec=List_Spec, List_CSV=List_CSV, 
+                            start_cell="A10", logger=logger)
 
         # # 可选功能 -> 将其他项测试数据分别保存至工作表
         # if Dict_kwargs_switch["sw_CalculateCPK_SaveData"]:
