@@ -186,7 +186,7 @@ def MergeData(Path_ExcelFiles=[],
     df_Spec = df_Data.iloc[0:3, :]
     if len(Path_ExcelFiles) > 1:
         for Pfs in Path_ExcelFiles[1:]:
-            df = pd.read_csv(Pfs, sep=Str_Sep, encoding=ECD)
+            df = pd.read_csv(Pfs, sep=Str_Sep, na_values=missing_values, encoding=ECD)
             df_Data = pd.concat([df_Data, df], ignore_index=True)
 
     # 检查是否存在列名 >> 用于Check是否为Qualcomm LSC数据格式
