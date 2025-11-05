@@ -453,25 +453,28 @@ def SummaryCSV(Dir_CSVFolder, Path_Output,
                 sheet_name = re.sub(r'_[0-9]{8}_[0-9]{6}$', '', sheet_name)
                 # 将df数据写入XLSX文件中的工作表
                 logger.info(f"> Write excel sheet: {sheet_name}")
-                if df.iloc[2].isna().all():
+                row1_no_dash = ~df.iloc[0].astype(str).str.contains('-', na=False).any()
+                row2_no_dash = ~df.iloc[1].astype(str).str.contains('-', na=False).any()
+                if (df.iloc[2].isna().all() or df.shape[1] <= 2) and row1_no_dash and row2_no_dash:
                     df.to_excel(writer, sheet_name=sheet_name, index=False)
                 elif df.shape[1] > 2:
-                    specs_df = df.iloc[:2].astype(float)
+                    # 单独处理规格数据部分并写入XLSX
+                    specs_df = df.iloc[:2].map(lambda x: x if str(x) == '-' else pd.to_numeric(x, errors='coerce'))
                     specs_df.to_excel(writer, sheet_name=sheet_name, startrow=0, index=False, header=True)
-                    
+                    # 单独将规格单位写入XLSX
                     units = df.iloc[2:3]
                     units.to_excel(writer, sheet_name=sheet_name, startrow=3, index=False, header=False)
-                    
+                    # 单独处理数据部分并写入XLSX
                     data_df = df.iloc[3:].copy()
-                    for col in data_df.select_dtypes(include='object').columns:
-                        # data_df = data_df.apply(lambda x: pd.to_numeric(x, errors='ignore'))
+                    sub_df = df.iloc[3:, 2:].copy()
+                    for col in sub_df.select_dtypes(include='object').columns:
                         # 如果转换后至少有一个非 NaN 值，说明这一列是“数字型字符串”
                         temp = pd.to_numeric(data_df[col], errors='coerce')
                         if not temp.isna().all():
                             data_df[col] = temp.astype('float64')
                     data_df.to_excel(writer, sheet_name=sheet_name, startrow=4, index=False, header=False)
-
         logger.info(f"Saving...")
+
     if FontSetting: 
         # 设置XLSX文件中字体和字号
         SetCellsFont(f"{Path_Output}.xlsx", 
@@ -731,14 +734,7 @@ def SetCellsFont(Dir_XLSX, List_SheetName=None, Font_Name="Times New Roman", Fon
     Cell_Border = openpyxl.styles.Border(left=border_side, right=border_side, top=border_side, bottom=border_side)
     # 设置单元格格式（字体）
     logger.info(f"Setting cell style...")
-    if List_SheetName is None:
-        # 遍历所有工作表
-        for sheet_name in workbook.sheetnames:
-            for row in workbook[sheet_name].iter_rows():
-                for cell in row:
-                    cell.font = Cell_Font
-                    cell.border = Cell_Border
-    else:
+    if List_SheetName is not None:
         # 遍历指定工作表(需检查工作表是否存在)
         for sheet_name in List_SheetName:
             if sheet_name in workbook.sheetnames:

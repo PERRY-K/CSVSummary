@@ -67,6 +67,11 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
         start_col = 1
         start_row = 10
         
+        # 删除数据中的空列 注意跳过前两列（Camera ID和Fuse ID）
+        cols_to_check = df_data.columns[2:] 
+        cols_to_drop = cols_to_check[df_data[cols_to_check].isna().all()]
+        df_data = df_data.drop(columns=cols_to_drop)
+        df_spec = df_spec.drop(columns=cols_to_drop)
         # 将DataFrame写入sheet的指定位置(丢弃2个ID列中的1列)
         col1, col2 = df_data.columns[0], df_data.columns[1]
         if df_data[col2].isna().all() or (df_data[col2] == '\t').all(): 
@@ -185,7 +190,7 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
                 cell.alignment = center_align
                 cell.fill = info_fill
         
-        logger.info(f"> Write sheet: {sheet_name}")
+        logger.info(f"> Write CPK sheet: {sheet_name}")
     
     # 保存XLSX文件
     workbook.save(Path_CPKFile)

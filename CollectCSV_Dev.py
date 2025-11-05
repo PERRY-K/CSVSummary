@@ -235,8 +235,6 @@ def CollectCSV_task():
     if Dict_kwargs_switch["sw_ToXLSX"]:
         logger.info("-"*num_SplitLine + f" Output XLSX")
         gpkf.SummaryCSV(Dir_CSVFolder=Dir_S2_Filtered, Path_Output=FileName_S2, 
-                        Pattern_ToRemove=Pattern_ToRemove, Font_Name="Calibri", Font_Size=11, 
-                        List_SheetName=['Summary'], FontSetting=False, BorderSideStyle=None, 
                         logger=logger)
     else: logger.warning("The function of aggregating multiple CSV files into one XLSX file is not enabled\n")
 
@@ -262,6 +260,7 @@ def CollectCSV_task():
         # 处理CSV文件名称 利用正则表达式简化名称用于Sheet命名
         ProcessCSVName = os.path.splitext(Name)[0]
         ProcessCSVName = re.sub(Pattern_ToRemove, '', ProcessCSVName)
+        ProcessCSVName = re.sub(r'_[0-9]{8}_[0-9]{6}$', '', ProcessCSVName)
         List_SheetName.append(ProcessCSVName)
         # 调用函数 >>> 计算CPK并绘制正态分布图 (可选功能 -> 绘制正态分布图)
         df = gpkf.Process_CSVData(filename=Name, df_Data=df_Data, 
@@ -281,12 +280,12 @@ def CollectCSV_task():
         with pd.ExcelWriter(Dir_TempPath, engine='openpyxl') as writer:
             # 将Summary信息保存至工作表
             SheetName_Summary = "Summary"
-            logger.info(f"> Write excel sheet: {SheetName_Summary}")
+            logger.info(f"> Write CPK sheet: {SheetName_Summary}")
             df_CPK.to_excel(writer, sheet_name=SheetName_Summary, index=False)
             logger.info(f"Saving...")
         # 设置单元格格式
-        gpkf.SetCellsFont(Dir_XLSX=Dir_TempPath, List_SheetName=[SheetName_Summary], 
-                          Font_Name="Times New Roman", Font_Size=11 ,BorderSideStyle='thin')
+        # gpkf.SetCellsFont(Dir_XLSX=Dir_TempPath, List_SheetName=[SheetName_Summary], 
+        #                   Font_Name="Times New Roman", Font_Size=11 ,BorderSideStyle='thin')
 
         # 调用函数 >> 合并A列相同连续单元格
         logger.info("Merge column A with consecutive identical cells...")
