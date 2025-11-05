@@ -84,6 +84,11 @@ def CollectCSV_task():
         "sw_PlotNorm": conf.getboolean('Switch','Switch_PlotNormalDistribution'), 
         "sw_DirData4CPK": conf.getint('Switch','Switch_DirDataForCPK')
     }
+    # 项目信息配置
+    Dict_kwargs_ProjectInfo = {
+        "PN_Client": conf.get('ProjectInfo','ProjectName_Client'), 
+        "ProjectStage": conf.get('ProjectInfo','ProjectStage_Client')
+    }
 
     # ====================================================================== # Setting logger.
 
@@ -291,8 +296,9 @@ def CollectCSV_task():
         if Dict_kwargs_switch["sw_CalculateCPK_SaveData"]:
             # 调用函数 >> 输出CPK报告格式Sheet的详细数据
             gpk_d2r.AACO_CPKSheet(Path_CPKFile=Dir_TempPath, 
-                            List_SheetName=List_SheetName, List_Spec=List_Spec, List_CSV=List_CSV, PN_AAC=ProjectName,
-                            start_cell="A10", logger=logger)
+                            List_SheetName=List_SheetName, List_Spec=List_Spec, List_CSV=List_CSV, PN_AAC=ProjectName, 
+                            **Dict_kwargs_ProjectInfo, 
+                            logger=logger)
 
         logger.info(f"> XLSX saved: {Dir_TempPath}\n")
 

@@ -14,8 +14,8 @@ Bulid: 2025.10.24
 Update: 2025.11.04
 Description: 在CPK结果XLSX文件中输出CPK报告格式Sheet
 """
-def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_Client="XM", ProjectStege="P0", 
-                         start_cell="A10", logger=logging.getLogger(__name__)):
+def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_Client="XM", ProjectStage="P0", 
+                        logger=logging.getLogger(__name__)):
     logger.info("> Start to output CPK report...")
     
     # 检查输入参数长度是否一致
@@ -63,29 +63,9 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
         sheet = workbook.create_sheet(title=sheet_name)
         sheet.sheet_properties.tabColor = 'FFFF00'
         
-        # 解析起始单元格位置
+        # 数据写入起始位置
         start_col = 1
-        start_row = 1
-        
-        # 如果指定了起始单元格，解析行列号
-        if start_cell != 'A1':
-            # 将单元格地址转换为行列号（例如：'B3' -> 列=2, 行=3）
-            col_letter = ''
-            row_str = ''
-            
-            for char in start_cell:
-                if char.isalpha():
-                    col_letter += char
-                elif char.isdigit():
-                    row_str += char
-            
-            # 将列字母转换为数字（A=1, B=2, ..., Z=26, AA=27, 等等）
-            col_num = 0
-            for char in col_letter.upper():
-                col_num = col_num * 26 + (ord(char) - ord('A') + 1)
-            
-            start_col = col_num
-            start_row = int(row_str) if row_str else 1
+        start_row = 10
         
         # 将DataFrame写入sheet的指定位置(丢弃2个ID列中的1列)
         col1, col2 = df_data.columns[0], df_data.columns[1]
@@ -108,7 +88,6 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
                     cell.fill = header_fill
         
         # ---------------------------------------------------------写入规格、公式等信息
-        # _CPKSheet_spec(start_row=2, start_col=2, df_Spec=df_Spec, sheet=sheet)
         df_spec = df_spec.iloc[[1, 0]] # 丢弃行第3行(索引2)，并交换第1和第2行(索引0和1)
         df_spec = df_spec.iloc[[0, 1]].apply(pd.to_numeric, errors='coerce')
         rows_Info = list(dataframe_to_rows(df_spec, index=False, header=True))
@@ -182,7 +161,7 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
         elif num_Pixels[0] == "B":
             num_Pixels = "20"+num_Pixels[1]
 
-        title_text = f"{PN_Client}_{num_Pixels}M_{PN_AAC}_{ProjectStege}测试数据_{sheet_name}"          # 想写的标题
+        title_text = f"{PN_Client}_{num_Pixels}M_{PN_AAC}_{ProjectStage}测试数据_{sheet_name}"          # 想写的标题
         end_col = form_cols + 1              # 合并到第 (df_spec列数+1) 列
         end_letter = openpyxl.utils.get_column_letter(end_col)
 
