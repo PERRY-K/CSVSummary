@@ -5,7 +5,7 @@ Update: 2025.11.04
 Version: Ver 1.8.8
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
-pip install: numpy/pandas/openpyxl/matplotlib/scipy
+pip install: numpy/pandas/openpyxl/matplotlib/scipy/rich
 """
 import os
 import sys
@@ -291,16 +291,8 @@ def CollectCSV_task():
         if Dict_kwargs_switch["sw_CalculateCPK_SaveData"]:
             # 调用函数 >> 输出CPK报告格式Sheet的详细数据
             gpk_d2r.AACO_CPKSheet(Path_CPKFile=Dir_TempPath, 
-                            List_SheetName=List_SheetName, List_Spec=List_Spec, List_CSV=List_CSV, 
+                            List_SheetName=List_SheetName, List_Spec=List_Spec, List_CSV=List_CSV, PN_AAC=ProjectName,
                             start_cell="A10", logger=logger)
-
-        # # 可选功能 -> 将其他项测试数据分别保存至工作表
-        # if Dict_kwargs_switch["sw_CalculateCPK_SaveData"]:
-        #     with pd.ExcelWriter(Dir_TempPath, engine='openpyxl') as writer:
-        #         for i, (SheetName, df) in enumerate(zip(List_SheetName, List_CSV)):
-        #             df.to_excel(writer, sheet_name=SheetName, index=False)
-        #             logger.info(f"> Write excel sheet: {SheetName}")
-        #         logger.info(f"Saving...")
 
         logger.info(f"> XLSX saved: {Dir_TempPath}\n")
 

@@ -210,6 +210,10 @@ def MergeData(Path_ExcelFiles=[],
         logger.info("All_df.shape=", df_Data.shape)
 
     # Data process!!
+    # 将ID数据转换为字符串，避免纯数字ID导出后变为科学计数法格式
+    if "Camera ID" in df.columns and "Fuse ID" in df.columns:
+        df[['Camera ID','Fuse ID']].astype(str)
+
     # 清洗数据: "\t"-->""
     if rm_Tab and rm_FuseIDTab: 
         df_Data = df_Data.apply(lambda x: x.str.replace('\t', '', regex=True) if x.dtype == "object" else x) 
@@ -446,10 +450,27 @@ def SummaryCSV(Dir_CSVFolder, Path_Output,
                 # 使用CSV文件名称作为工作表名称 并使用正则表达式删除冗余
                 sheet_name = os.path.splitext(file_name)[0]
                 sheet_name = re.sub(Pattern_ToRemove, '', sheet_name)
-                sheet_name = re.sub(r'_[0-9]{8}_[0-9]{6}', '', sheet_name)
+                sheet_name = re.sub(r'_[0-9]{8}_[0-9]{6}$', '', sheet_name)
                 # 将df数据写入XLSX文件中的工作表
                 logger.info(f"> Write excel sheet: {sheet_name}")
-                df.to_excel(writer, sheet_name=sheet_name, index=False)
+                if df.iloc[2].isna().all():
+                    df.to_excel(writer, sheet_name=sheet_name, index=False)
+                elif df.shape[1] > 2:
+                    specs_df = df.iloc[:2].astype(float)
+                    specs_df.to_excel(writer, sheet_name=sheet_name, startrow=0, index=False, header=True)
+                    
+                    units = df.iloc[2:3]
+                    units.to_excel(writer, sheet_name=sheet_name, startrow=3, index=False, header=False)
+                    
+                    data_df = df.iloc[3:].copy()
+                    for col in data_df.select_dtypes(include='object').columns:
+                        # data_df = data_df.apply(lambda x: pd.to_numeric(x, errors='ignore'))
+                        # 如果转换后至少有一个非 NaN 值，说明这一列是“数字型字符串”
+                        temp = pd.to_numeric(data_df[col], errors='coerce')
+                        if not temp.isna().all():
+                            data_df[col] = temp.astype('float64')
+                    data_df.to_excel(writer, sheet_name=sheet_name, startrow=4, index=False, header=False)
+
         logger.info(f"Saving...")
     if FontSetting: 
         # 设置XLSX文件中字体和字号
@@ -496,7 +517,7 @@ def Get_CSVDataAndNames(Path_Folder,
                 except (ValueError, TypeError):
                     # 如果转换失败，则将该列加入到columns_to_drop中
                     columns_to_drop = columns_to_drop.append(pd.Index([col]))
-            df_Spec.drop(columns=columns_to_drop, inplace=True)
+            df_Spec = df_Spec.drop(columns=columns_to_drop)
             df_Data = df_CSV.drop(columns=columns_to_drop)
 
             # 将相关数据存储到List中

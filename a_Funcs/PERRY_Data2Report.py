@@ -1,4 +1,5 @@
 import os
+import re
 import logging
 import pandas as pd
 import openpyxl
@@ -13,7 +14,7 @@ Bulid: 2025.10.24
 Update: 2025.11.04
 Description: 在CPK结果XLSX文件中输出CPK报告格式Sheet
 """
-def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV,
+def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_Client="XM", ProjectStege="P0", 
                          start_cell="A10", logger=logging.getLogger(__name__)):
     logger.info("> Start to output CPK report...")
     
@@ -48,12 +49,19 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV,
 
     # 遍历每个DataFrame和对应的sheet名称
     for i, (df_spec, df_data, sheet_name) in enumerate(zip(List_Spec, List_CSV, List_SheetName)):
+
+        # 使用正则表达式简化sheet名称
+        pattern_station = r"(Resolution|Focus|OTP|AF|PDAF|OIS|OIScheck|OISVerify|Image|OQC|ORT|IQC|" \
+                        + r"Image2|POG|POG2|POG3|VCMLife)_V[0-9]{1,2}_"
+        sheet_name = re.sub(pattern_station, '', sheet_name)
+
         # 检查sheet名称是否已存在，如果存在则删除
         if sheet_name in workbook.sheetnames:
             del workbook[sheet_name]
         
         # 创建新的sheet
         sheet = workbook.create_sheet(title=sheet_name)
+        sheet.sheet_properties.tabColor = 'FFFF00'
         
         # 解析起始单元格位置
         start_col = 1
@@ -162,11 +170,19 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV,
                 cell.font = calibri_10
                 cell.border = thin_border
                 cell.alignment = center_align
-                cell.number_format = '0.000'   # 保留 3 位小数
+                cell.number_format = '0.00'   # 保留 2 位小数
                 cell.fill = info_fill if r_idx != form_row_cpk else cpk_fill
 
         # 设置Title
-        title_text = f"CPK 测试数据_{sheet_name}"          # 想写的标题
+        num_Pixels = PN_AAC[1:3]
+        if num_Pixels[0] == "0":
+            num_Pixels = num_Pixels[1]
+        elif num_Pixels[0] == "A":
+            num_Pixels = "10"+num_Pixels[1]
+        elif num_Pixels[0] == "B":
+            num_Pixels = "20"+num_Pixels[1]
+
+        title_text = f"{PN_Client}_{num_Pixels}M_{PN_AAC}_{ProjectStege}测试数据_{sheet_name}"          # 想写的标题
         end_col = form_cols + 1              # 合并到第 (df_spec列数+1) 列
         end_letter = openpyxl.utils.get_column_letter(end_col)
 
