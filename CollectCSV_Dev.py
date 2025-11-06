@@ -33,6 +33,7 @@ def CollectCSV_task():
     # ====================================================================== # Configuration information.
     # 文件编码格式：Encoding = "UTF-8"/"GB2312"
     EncodingFormat = "GB2312"
+    EncodingFormat_2 = "UTF-8"
 
     # 配置信息文件名称 含扩展名
     FileName_INI = "_1_Configurations.ini"
@@ -58,7 +59,15 @@ def CollectCSV_task():
     # 实例化ConfigParser对象
     conf = configparser.ConfigParser(inline_comment_prefixes=(';', '#'))
     # 从INI文件中读取相关配置信息
-    conf.read(Path_INI)
+    try:
+        # 先尝试 GB2312
+        with open(Path_INI, 'r', encoding=EncodingFormat) as f:
+            conf.read_file(f)
+    except UnicodeDecodeError:
+        # 失败再用 UTF-8
+        with open(Path_INI, 'r', encoding=EncodingFormat_2) as f:
+            conf.read_file(f)
+    # conf.read(Path_INI)
     Dir_Load = conf['Directory']['Dir_Load'] # 数据文件 >> 加载路径
     Dir_Save = conf['Directory']['Dir_Save'] # 数据文件 << 输出路径
     Dict_kwargs_setting = {
@@ -278,18 +287,19 @@ def CollectCSV_task():
         # 使用 ExcelWriter 将多个 DataFrame 保存到不同的工作表apply
         Dir_TempPath = rf"{Dir_S3_CPK}\{ProjectName}_CPK_{curTime}.xlsx"
         with pd.ExcelWriter(Dir_TempPath, engine='openpyxl') as writer:
-            # 将Summary信息保存至工作表
+            # 将Summary信息保存至工作表 设置sheet标签填充色
             SheetName_Summary = "Summary"
             logger.info(f"> Write CPK sheet: {SheetName_Summary}")
             df_CPK.to_excel(writer, sheet_name=SheetName_Summary, index=False)
+            writer.book[SheetName_Summary].sheet_properties.tabColor = '00b050'
             logger.info(f"Saving...")
         # 设置单元格格式
-        # gpkf.SetCellsFont(Dir_XLSX=Dir_TempPath, List_SheetName=[SheetName_Summary], 
-        #                   Font_Name="Times New Roman", Font_Size=11 ,BorderSideStyle='thin')
+        gpkf.SetCellsFont(Dir_XLSX=Dir_TempPath, List_SheetName=[SheetName_Summary], 
+                          Font_Name="Times New Roman", Font_Size=11 ,BorderSideStyle='thin')
 
         # 调用函数 >> 合并A列相同连续单元格
         logger.info("Merge column A with consecutive identical cells...")
-        gpkf.MergeCommonCells(Dir_XLSX=Dir_TempPath, SheetName="Summary", Colmun="A", StartRow=1)
+        gpkf.MergeCommonCells(Path_XLSX=Dir_TempPath, SheetName="Summary", Column="A", StartRow=1)
         logger.info(f"The merge is complete and the XLSX file is saved.")
 
         if Dict_kwargs_switch["sw_CalculateCPK_SaveData"]:

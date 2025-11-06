@@ -8,6 +8,7 @@ SECTION_NAME = {
     "Setting":   "常规设置",
     "Header":  "高级选项",
     "Switch":  "其他功能",
+    "ProjectInfo":  "项目信息",
 }
 
 KEY_NAME = {
@@ -35,6 +36,6 @@ KEY_NAME = {
     ("Switch", "switch_plotnormaldistribution"): "绘制正态分布图",
     ("Switch", "switch_dirdataforcpk"): "CPK数据来源",
 
-    ("ProjectInfo", "projectname_client"): "项目名称(客户端)",
-    ("ProjectInfo", "ProjectStage_Client"): "项目阶段(客户端)",
+    ("ProjectInfo", "projectname_client"): "客户项目名称",
+    ("ProjectInfo", "projectstage_client"): "客户项目阶段",
 }

@@ -370,7 +370,7 @@ class CSVSummaryGUI:
         insert('2. 当某个测试项数据报错时，其可能在测试途中出现程式变动导致增加若干列数据，表头与数据对应出现异常！！！\n')
         insert('3. 请谨慎使用该程序！！！\n\n')
 
-        insert('Build: 2024.09\nUpdated: 2025.11.04\n@PERRY\nBR~ :]', 'bold')
+        insert('Build: 2024.09\nUpdated: 2025.11.06\n@PERRY\nBR~ :]', 'bold')
 
         help_text.config(state='disabled')  # 设为只读
         help_text.pack(fill='both', expand=True)
@@ -391,7 +391,7 @@ class CSVSummaryGUI:
         self.ini_scroll_frame.columnconfigure(0, weight=1)
         self.ini_scroll_frame.rowconfigure(0, weight=1)
         grid_frame.columnconfigure(0, weight=1)
-        grid_frame.columnconfigure(1, weight=1)
+        grid_frame.columnconfigure(1, weight=3)
         grid_frame.rowconfigure(0, weight=1)
         grid_frame.rowconfigure(1, weight=1)
         

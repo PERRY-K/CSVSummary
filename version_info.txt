@@ -17,7 +17,7 @@ VSVersionInfo(
         [
           StringStruct(u'CompanyName', u'AAC Optics (60062542)'),
           StringStruct(u'FileDescription', u'测试项CSV文件汇总工具'),
-          StringStruct(u'FileVersion', u'1.8.9'),
+          StringStruct(u'FileVersion', u'1.9.0'),
           StringStruct(u'InternalName', u'CollectCSV_Dev'),
           StringStruct(u'LegalCopyright', u'@PERRY'),
           StringStruct(u'OriginalFilename', u'CSVSummary.exe'),

@@ -691,32 +691,44 @@ def Process_CSVData(filename, df_Data, Dir_SaveFig, FiguresFolderName="Normal_Di
 #======================================================================# << Function end
 #======================================================================# >> Function begin
 """合并某列的连续相同单元格"""
-def MergeCommonCells(Dir_XLSX, SheetName='Summary', Colmun='A', StartRow=1):
-    # 加载Excel文件
-    WorkBook = openpyxl.load_workbook(Dir_XLSX)
-    # 获取目标Sheet的目标Column及初始值
-    WorkSheet = WorkBook[SheetName]
-    Column_ToMerge = WorkSheet[Colmun]
-    previous_value = Column_ToMerge[StartRow-1].value
+def MergeCommonCells(Path_XLSX, SheetName='Summary', Column='A', StartRow=1):
+    wb = openpyxl.load_workbook(Path_XLSX)
+    ws = wb[SheetName]
+    col_idx = openpyxl.utils.column_index_from_string(Column)
 
-    # 遍历第A列 如果当前值与上一个值不同，合并之前的连续单元格
-    StartColumn = openpyxl.utils.column_index_from_string(Colmun)
-    for i in range(0, len(Column_ToMerge)):
-        current_value = Column_ToMerge[i-1].value
-        if current_value != previous_value:
-            if StartRow < i-1:
-                WorkSheet.merge_cells(start_row=StartRow, end_row=i-1, start_column=StartColumn, end_column=StartColumn)
-                WorkSheet[f"{Colmun}{StartRow}"].alignment = openpyxl.styles.Alignment(horizontal="center", vertical="center")
-            StartRow = i
-            previous_value = current_value
+    # 收集该列所有“非合并”单元格的真实值
+    values = []
+    for row in range(1, ws.max_row + 1):
+        cell = ws.cell(row=row, column=col_idx)
+        # 如果已经被合并，就读它所属合并区间的左上角值
+        for rng in ws.merged_cells.ranges:
+            if cell.coordinate in rng:
+                cell = ws[rng.coord.split(':')[0]]
+                break
+        values.append(cell.value)
 
-    # 处理最后一组连续相同内容的单元格
-    if StartRow < len(Column_ToMerge):
-        WorkSheet.merge_cells(start_row=StartRow, end_row=len(Column_ToMerge), start_column=1, end_column=1)
-        WorkSheet[f"{Colmun}{StartRow}"].alignment = openpyxl.styles.Alignment(horizontal="center", vertical="center")
+    # 找连续相同值的区间
+    i = StartRow - 1
+    while i < len(values):
+        val = values[i]
+        j = i + 1
+        while j < len(values) and values[j] == val:
+            j += 1
 
-    # 保存修改后的 Excel 文件
-    WorkBook.save(Dir_XLSX)
+        # 需要合并
+        if j - i > 1:
+            ws.merge_cells(
+                start_row=i + 1,
+                end_row=j,
+                start_column=col_idx,
+                end_column=col_idx
+            )
+            # 样式只给左上角
+            ws.cell(row=i+1, column=col_idx).alignment = openpyxl.styles.Alignment(
+                horizontal='center', vertical='center')
+        i = j
+
+    wb.save(Path_XLSX)
 #======================================================================# << Function end
 #======================================================================# >> Function begin
 """设置XLSX文件中字体格式"""
