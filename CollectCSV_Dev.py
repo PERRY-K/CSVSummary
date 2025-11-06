@@ -2,7 +2,7 @@
 @PERRY
 Bulid: 2024.09
 Update: 2025.11.04
-Version: Ver 1.8.8
+Version: Ver 1.9.1
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
 pip install: numpy/pandas/openpyxl/matplotlib/scipy/rich
@@ -16,6 +16,7 @@ import glob
 import configparser
 import json
 import pandas as pd
+import openpyxl
 
 from a_Funcs import PERRY_Func as gpkf
 from a_Funcs import PERRY_Data2Report as gpk_d2r
@@ -292,18 +293,54 @@ def CollectCSV_task():
             logger.info(f"> Write CPK sheet: {SheetName_Summary}")
             df_CPK.to_excel(writer, sheet_name=SheetName_Summary, index=False)
             writer.book[SheetName_Summary].sheet_properties.tabColor = '00b050'
+
+            # 设置CPK（第3列）的条件格式（便于Check CPK是否OK）
+            # 设置单元格字体和填充色样式
+            logger.info("Setting exccel conditional format(CPK column)...")
+            font_blank = openpyxl.styles.Font(color='000000')           # 黑色字体
+            fill_blank = openpyxl.styles.PatternFill(fill_type=None)    # 无填充
+            font_range = openpyxl.styles.Font(color='9c0006')           # 9c0006字体
+            fill_range = openpyxl.styles.PatternFill(start_color='ffc7ce', end_color='ffc7ce', fill_type='solid')  # ffc7ce填充
+            # 找到要加规则的列（这里假设是第 3 列，即 C 列）
+            col_letter = openpyxl.utils.get_column_letter(3)            # 改成你需要的列
+            col_range  = f'{col_letter}2:{col_letter}{writer.sheets[SheetName_Summary].max_row}'  # 从第 2 行开始略过表头
+            # 规则 1：空值 → 黑色字体 + 无填充 + stopIfTrue
+            rule_blank = openpyxl.formatting.rule.FormulaRule(
+                formula=[f'ISBLANK({col_letter}2)'], font=font_blank, fill=fill_blank)
+            rule_blank.stopIfTrue = True                                # 关键：满足即终止后续规则
+            writer.sheets[SheetName_Summary].conditional_formatting.add(col_range, rule_blank)
+            # 规则 2：-1.33 <= 值 <= 1.33 → 9c0006字体 + ffc7ce填充
+            rule_range = openpyxl.formatting.rule.FormulaRule(
+                formula=[f'AND({col_letter}2>=-1.33, {col_letter}2<=1.33)'], font=font_range, fill=fill_range)
+            writer.sheets[SheetName_Summary].conditional_formatting.add(col_range, rule_range)
+
+            # 调整列宽（美化Summary sheet界面） 模组字号11
+            logger.info(f"Adjusting column width({SheetName_Summary} sheet)...")
+            padding = -0.7
+            for col in writer.sheets[SheetName_Summary].columns:
+                max_length = 0
+                col_letter = openpyxl.utils.get_column_letter(col[0].column)  # 列字母
+                for cell in col:
+                    if cell.value:
+                        # 中文算 2 字符，英文算 1
+                        length = sum(2 if ord(c) > 127 else 1 for c in str(cell.value))
+                        max_length = max(max_length, length)
+                writer.sheets[SheetName_Summary].column_dimensions[col_letter].width = max_length + padding
+
             logger.info(f"Saving...")
+
         # 设置单元格格式
+        logger.info("Setting cell style...")
         gpkf.SetCellsFont(Dir_XLSX=Dir_TempPath, List_SheetName=[SheetName_Summary], 
                           Font_Name="Times New Roman", Font_Size=11 ,BorderSideStyle='thin')
 
         # 调用函数 >> 合并A列相同连续单元格
-        logger.info("Merge column A with consecutive identical cells...")
+        logger.info("Merging column A with consecutive identical cells...")
         gpkf.MergeCommonCells(Path_XLSX=Dir_TempPath, SheetName="Summary", Column="A", StartRow=1)
-        logger.info(f"The merge is complete and the XLSX file is saved.")
 
         if Dict_kwargs_switch["sw_CalculateCPK_SaveData"]:
             # 调用函数 >> 输出CPK报告格式Sheet的详细数据
+            logger.info("Start to output CPK report...")
             gpk_d2r.AACO_CPKSheet(Path_CPKFile=Dir_TempPath, 
                             List_SheetName=List_SheetName, List_Spec=List_Spec, List_CSV=List_CSV, PN_AAC=ProjectName, 
                             **Dict_kwargs_ProjectInfo, 

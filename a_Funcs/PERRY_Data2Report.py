@@ -16,7 +16,6 @@ Description: 在CPK结果XLSX文件中输出CPK报告格式Sheet
 """
 def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_Client="XM", ProjectStage="P0", 
                         logger=logging.getLogger(__name__)):
-    logger.info("> Start to output CPK report...")
     
     # 检查输入参数长度是否一致
     if len(List_CSV) != len(List_Spec) and len(List_CSV) != len(List_SheetName):
@@ -32,20 +31,20 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
         workbook.remove(workbook.active)
     
     # 创建字体样式
-    calibri_10 = openpyxl.styles.Font(name='Calibri', size=10)
-    calibri_16 = openpyxl.styles.Font(name='Calibri', color='FFFFFF', bold='bold', size=16)
+    font_calibri_10 = openpyxl.styles.Font(name='Calibri', size=10)
+    font_calibri_16 = openpyxl.styles.Font(name='Calibri', color='FFFFFF', bold='bold', size=16)
     # 创建填充样式
-    header_fill = openpyxl.styles.PatternFill(start_color="70AD47", end_color="70AD47", fill_type="solid")
-    info_fill = openpyxl.styles.PatternFill(start_color="E7E6E6", end_color="E7E6E6", fill_type="solid")
-    cpk_fill = openpyxl.styles.PatternFill(start_color="DDEBF7", end_color="DDEBF7", fill_type="solid")
-    InfoHeader_fill =  openpyxl.styles.PatternFill(start_color="1F4E78", end_color="1F4E78", fill_type="solid")
+    fill_header = openpyxl.styles.PatternFill(start_color="70AD47", end_color="70AD47", fill_type="solid")
+    fill_info = openpyxl.styles.PatternFill(start_color="E7E6E6", end_color="E7E6E6", fill_type="solid")
+    fill_cpk = openpyxl.styles.PatternFill(start_color="DDEBF7", end_color="DDEBF7", fill_type="solid")
+    fill_InfoHeader =  openpyxl.styles.PatternFill(start_color="1F4E78", end_color="1F4E78", fill_type="solid")
     # 创建边框样式
-    thin_border = openpyxl.styles.Border(left=openpyxl.styles.Side(style='thin'),
+    border_thin = openpyxl.styles.Border(left=openpyxl.styles.Side(style='thin'),
                         right=openpyxl.styles.Side(style='thin'),
                         top=openpyxl.styles.Side(style='thin'),
                         bottom=openpyxl.styles.Side(style='thin'))
     # 创建对齐样式
-    center_align = openpyxl.styles.Alignment(horizontal='center', vertical='center')
+    align_center = openpyxl.styles.Alignment(horizontal='center', vertical='center')
 
     # 遍历每个DataFrame和对应的sheet名称
     for i, (df_spec, df_data, sheet_name) in enumerate(zip(List_Spec, List_CSV, List_SheetName)):
@@ -86,11 +85,11 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
                 cell = sheet.cell(row=r_idx, column=c_idx, value=value)
                 
                 # 设置字体格式、边框、对齐样式、填充色
-                cell.font = calibri_10
-                cell.border = thin_border
-                cell.alignment = center_align
+                cell.font = font_calibri_10
+                cell.border = border_thin
+                cell.alignment = align_center
                 if r_idx == start_row:
-                    cell.fill = header_fill
+                    cell.fill = fill_header
         
         # ---------------------------------------------------------写入规格、公式等信息
         df_spec = df_spec.iloc[[1, 0]] # 丢弃行第3行(索引2)，并交换第1和第2行(索引0和1)
@@ -99,10 +98,10 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
         data_a2_a7 = ['测试项目', '规格上限', '规格下限', '平均值', 'STDEV', 'CPK']
         for r_idx, value in enumerate(data_a2_a7, start=2):   # 从第 2 行开始
             cell = sheet.cell(row=r_idx, column=1, value=value)
-            cell.font = calibri_10
-            cell.border = thin_border
-            cell.alignment = center_align
-            cell.fill = info_fill if r_idx != 7 else cpk_fill
+            cell.font = font_calibri_10
+            cell.border = border_thin
+            cell.alignment = align_center
+            cell.fill = fill_info if r_idx != 7 else fill_cpk
 
         # ---------- 基础参数 ----------
         data_start_row = 11                       # 数据起始行
@@ -151,11 +150,11 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
             # 写入当前列的 3 个公式
             for r_idx, formula in enumerate(formulas, start=form_row_avg):
                 cell = sheet.cell(row=r_idx, column=form_col_start + col_offset, value=formula)
-                cell.font = calibri_10
-                cell.border = thin_border
-                cell.alignment = center_align
+                cell.font = font_calibri_10
+                cell.border = border_thin
+                cell.alignment = align_center
                 cell.number_format = '0.00'   # 保留 2 位小数
-                cell.fill = info_fill if r_idx != form_row_cpk else cpk_fill
+                cell.fill = fill_info if r_idx != form_row_cpk else fill_cpk
 
         # 设置Title
         num_Pixels = PN_AAC[1:3]
@@ -173,22 +172,22 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
         sheet.merge_cells(f'A1:{end_letter}1')           # 合并
         title_cell = sheet['A1']
         title_cell.value = title_text
-        title_cell.font = calibri_16
-        title_cell.alignment = center_align
-        title_cell.fill = InfoHeader_fill
+        title_cell.font = font_calibri_16
+        title_cell.alignment = align_center
+        title_cell.fill = fill_InfoHeader
         # 如果想给合并区域加边框，可额外扫一遍
         for col in range(1, end_col + 1):
-            sheet.cell(row=1, column=col).border = thin_border
+            sheet.cell(row=1, column=col).border = border_thin
 
         start_row = 2
         start_col = 2
         for r_idx, row in enumerate(rows_Info, start_row):
             for c_idx, value in enumerate(row, start_col):
                 cell = sheet.cell(row=r_idx, column=c_idx, value=value)
-                cell.font = calibri_10
-                cell.border = thin_border
-                cell.alignment = center_align
-                cell.fill = info_fill
+                cell.font = font_calibri_10
+                cell.border = border_thin
+                cell.alignment = align_center
+                cell.fill = fill_info
         
         logger.info(f"> Write CPK sheet: {sheet_name}")
     

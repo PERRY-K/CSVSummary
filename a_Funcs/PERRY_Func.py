@@ -7,8 +7,8 @@ import warnings
 import pandas as pd
 import openpyxl
 import openpyxl.styles
-from openpyxl import load_workbook, Workbook
-from openpyxl.utils.dataframe import dataframe_to_rows
+# from openpyxl import load_workbook, Workbook
+# from openpyxl.utils.dataframe import dataframe_to_rows
 import numpy as np
 import matplotlib
 matplotlib.use('Agg') # 防止GUI程序批量存图导致内存泄漏
@@ -745,7 +745,6 @@ def SetCellsFont(Dir_XLSX, List_SheetName=None, Font_Name="Times New Roman", Fon
     border_side = openpyxl.styles.Side(border_style=BorderSideStyle, color='000000')
     Cell_Border = openpyxl.styles.Border(left=border_side, right=border_side, top=border_side, bottom=border_side)
     # 设置单元格格式（字体）
-    logger.info(f"Setting cell style...")
     if List_SheetName is not None:
         # 遍历指定工作表(需检查工作表是否存在)
         for sheet_name in List_SheetName:
