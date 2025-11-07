@@ -54,9 +54,14 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
                         + r"Image2|POG|POG2|POG3|VCMLife)_V[0-9]{1,2}_"
         sheet_name = re.sub(pattern_station, '', sheet_name)
 
-        # 检查sheet名称是否已存在，如果存在则删除
+        # 检查sheet名称是否已存在，如果存在则增加数字后缀
         if sheet_name in workbook.sheetnames:
-            del workbook[sheet_name]
+            idx = 1
+            new_sheet_name = f"{sheet_name}_{idx}"
+            while new_sheet_name in workbook.sheetnames:
+                idx += 1
+                new_sheet_name = f"{sheet_name}_{idx}"
+            sheet_name = new_sheet_name
         
         # 创建新的sheet
         sheet = workbook.create_sheet(title=sheet_name)

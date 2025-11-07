@@ -297,6 +297,11 @@ class CSVSummaryGUI:
         self.log_frame = ttk.Frame(self.notebook, padding="5")
         self.notebook.add(self.log_frame, text="运行日志")
         
+        # 顶部按钮区
+        btn_frame = ttk.Frame(self.log_frame)
+        btn_frame.pack(fill=tk.X, pady=(0, 5))
+        ttk.Button(btn_frame, text="清空日志", command=self.clear_log).pack(side=tk.RIGHT)
+
         self.log_text = scrolledtext.ScrolledText(
             self.log_frame, 
             wrap=tk.WORD, 
@@ -310,6 +315,12 @@ class CSVSummaryGUI:
         handler = TextHandler(self.log_text)
         handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s]: %(message)s", datefmt='%Y-%m-%d %H:%M:%S'))
         self.logger.addHandler(handler)
+
+    def clear_log(self):
+        """清空日志框"""
+        self.log_text.config(state=tk.NORMAL)
+        self.log_text.delete(1.0, tk.END)
+        self.log_text.config(state=tk.DISABLED)
 
     def setup_help_tab(self):
         """功能说明标签页"""
@@ -592,6 +603,7 @@ class CSVSummaryGUI:
     def save_and_run(self):
         """保存配置并运行程序"""
         if self.save_config(): 
+            self.clear_log()
             self.run_program()
     
     def cancel_changes(self):
