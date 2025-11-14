@@ -7,8 +7,8 @@ import warnings
 import pandas as pd
 import openpyxl
 import openpyxl.styles
-from openpyxl import load_workbook, Workbook
-from openpyxl.utils.dataframe import dataframe_to_rows
+# from openpyxl import load_workbook, Workbook
+# from openpyxl.utils.dataframe import dataframe_to_rows
 import numpy as np
 import matplotlib
 matplotlib.use('Agg') # 防止GUI程序批量存图导致内存泄漏
@@ -25,6 +25,7 @@ Update: 2025.01.18
 Description: 创建logger用于输出相关信息至终端和Log文件
 """
 def CreateLogger(Dir_Log=r"D:", FileName_Log="PERRY_Func"):
+    """创建logger用于输出相关信息至终端和Log文件"""
 
     # 创建并配置logger
     logger = logging.getLogger(__name__)
@@ -173,6 +174,7 @@ def MergeData(Path_ExcelFiles=[],
               rm_NullCol=False, rm_NullRow=False, rm_NullID=False, 
               rm_Tab = True, rm_FuseIDTab = True, 
               SW_Check=False):
+    """读取若干csv文件并对其进行合并与处理"""
 
     # -------> 如果没有找到任何文件，返回错误提示
     if not Path_ExcelFiles:
@@ -186,8 +188,8 @@ def MergeData(Path_ExcelFiles=[],
     df_Spec = df_Data.iloc[0:3, :]
     if len(Path_ExcelFiles) > 1:
         for Pfs in Path_ExcelFiles[1:]:
-            df = pd.read_csv(Pfs, sep=Str_Sep, na_values=missing_values, encoding=ECD)
-            df_Data = pd.concat([df_Data, df], ignore_index=True)
+            df_temp = pd.read_csv(Pfs, sep=Str_Sep, na_values=missing_values, encoding=ECD)
+            df_Data = pd.concat([df_Data, df_temp], ignore_index=True)
 
     # 检查是否存在列名 >> 用于Check是否为Qualcomm LSC数据格式
     if ["FuseID", "SN", "Time"] == df_Data.columns[:3].tolist():
@@ -211,8 +213,8 @@ def MergeData(Path_ExcelFiles=[],
 
     # Data process!!
     # 将ID数据转换为字符串，避免纯数字ID导出后变为科学计数法格式
-    if "Camera ID" in df.columns and "Fuse ID" in df.columns:
-        df[['Camera ID','Fuse ID']].astype(str)
+    if "Camera ID" in df_Data.columns and "Fuse ID" in df_Data.columns:
+        df_Data[['Camera ID','Fuse ID']].astype(str)
 
     # 清洗数据: "\t"-->""
     if rm_Tab and rm_FuseIDTab: 
@@ -297,6 +299,7 @@ Description: 基于ID列对若干个df变量取交集
 Warning: 请勿使用Merge 在数据量较大时可能崩溃
 """
 def FilterDataID(List_DF, str_ID):
+    """基于ID列对若干个df变量取交集"""
 
     # -------> 检查List是否为空
     if not List_DF:
@@ -341,7 +344,7 @@ Update: 2025.01.09
 Description: 将MTK LSC数据文件resultssummary.txt转换为resultssummary.csv并增加表头信息 MTK OTP Tool Version为20200903
 """
 def MTKLSC2CSV(Path_TXTFiles, logger=CreateLogger):
-
+    """将MTK LSC数据文件resultssummary.txt转换为resultssummary.csv并增加表头信息 MTK OTP Tool Version为20200903"""
     # -------> 如果没有找到任何文件，返回错误提示
     if not Path_TXTFiles:
         return "-------> Warning: The resultssummary.txt was not found.\n"
@@ -398,14 +401,10 @@ def MTKLSC2CSV(Path_TXTFiles, logger=CreateLogger):
     return "The file format conversion was successful!!\n"
 #======================================================================# << Function end
 #======================================================================# >> Function begin
-'''
-Input: 文件夹路径, 输出文件名称特征, Log记录器
-Description: 将多个CSV文件汇总成1个XLSX文件
-'''
 def Get_ProjectName(Dir_CSVFolder, 
                     Pattern=r"[FMNPRTW]{1}[0-9AB]{1}[0-9]{1}[AFMPSY]{1}[AC-EHILMP-TV-Z]{1}[0-9]{2}", 
                     logger=CreateLogger):
-
+    
     # 定义变量
     matches = []
     ProjectName = ""
@@ -483,9 +482,10 @@ def SummaryCSV(Dir_CSVFolder, Path_Output,
 
 #======================================================================# << Function end
 #======================================================================# >> Function begin
-"""获取需要计算CPK的CSV文件数据"""
 def Get_CSVDataAndNames(Path_Folder, 
                         str_ID1='Camera ID', str_ID2='Fuse ID', Str_Filter='Filter', logger=CreateLogger, ECD='GB2312'):
+    """获取需要计算CPK的CSV文件数据"""
+    
     # 创建空List 用于存储相应的数据
     List_ID = []
     List_Spec = []
@@ -627,8 +627,25 @@ def _Plot_NormalDistribution(test_item, data, mean, L_Limit, U_Limit, Spec_Unit,
 
 #======================================================================# << Function end
 #======================================================================# >> Function begin
-"""处理原始数据格式并计算CPK"""
+def convert_percentage_columns(df):
+    """自动检测并转换包含百分号的列"""
+    percentage_columns = []
+    
+    for col in df.columns:
+        # 检查列中是否包含百分号（只检查字符串类型的值）
+        if df[col].dtype == 'object':  # 对象类型通常包含字符串
+            # 检查是否至少有一个值包含百分号
+            has_percentage = df[col].astype(str).str.contains('%', na=False).any()
+            if has_percentage:
+                percentage_columns.append(col)
+                # 转换该列
+                df[col] = pd.to_numeric(df[col].astype(str).str.replace('%', ''), errors='coerce') / 100
+    
+    return percentage_columns
+#======================================================================# << Function end
+#======================================================================# >> Function begin
 def Process_CSVData(filename, df_Data, Dir_SaveFig, FiguresFolderName="Normal_Distribution", SW_Plot=True, logger=CreateLogger):
+    """处理原始数据格式并计算CPK"""
 
     # 若数据不足则抛出异常
     if df_Data.shape[0] < 3:
@@ -639,6 +656,7 @@ def Process_CSVData(filename, df_Data, Dir_SaveFig, FiguresFolderName="Normal_Di
     # 提取规格单位后将其从df数据中清除
     units = df_Data.iloc[2, :].tolist()
     df_Data = df_Data.drop(index=2) # Warning: 使用inplace=True将导致函数外的对应变量被修改!
+    convert_percentage_columns(df_Data) # 转换百分比数据
     df_Data = df_Data.astype(float)
     # 提取测试项名称、规格下限和上限
     test_items = df_Data.columns
@@ -745,7 +763,6 @@ def SetCellsFont(Dir_XLSX, List_SheetName=None, Font_Name="Times New Roman", Fon
     border_side = openpyxl.styles.Side(border_style=BorderSideStyle, color='000000')
     Cell_Border = openpyxl.styles.Border(left=border_side, right=border_side, top=border_side, bottom=border_side)
     # 设置单元格格式（字体）
-    logger.info(f"Setting cell style...")
     if List_SheetName is not None:
         # 遍历指定工作表(需检查工作表是否存在)
         for sheet_name in List_SheetName:
