@@ -2,7 +2,7 @@
 @PERRY
 Bulid: 2024.09
 Update: 2025.11.04
-Version: Ver 1.9.1
+Version: Ver 1.9.2
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
 pip install: numpy/pandas/openpyxl/matplotlib/scipy/rich
@@ -22,6 +22,7 @@ from a_Funcs import PERRY_Func as gpkf
 from a_Funcs import PERRY_Data2Report as gpk_d2r
 
 def CollectCSV_task():
+    """在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出。"""
     # 记录开始时间
     curTime = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     start_time = time.time()
@@ -280,6 +281,8 @@ def CollectCSV_task():
         df_CPK = pd.concat([df_CPK, df], ignore_index=True)
         # 删除测试数据的规格信息并将dtype设置为Float并与ID数据合并
         df_Data.drop(index=[0, 1, 2], inplace=True)
+        # 调用函数 >>> 转换百分比数据
+        gpkf.convert_percentage_columns(df_Data)
         df_Data = df_Data.astype(float)
         df_CSV = pd.concat([df_ID, df_Data], axis=1)
         List_CSV.append(df_CSV)
