@@ -1,8 +1,8 @@
 """
 @PERRY
 Bulid: 2024.09
-Update: 2025.11.14
-Version: Ver 1.9.2
+Update: 2025.11.18
+Version: Ver 1.9.3
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
 pip install: numpy/pandas/openpyxl/matplotlib/scipy/rich
@@ -126,13 +126,20 @@ def CollectCSV_task():
     logger.debug("-"*num_SplitLine + " SETTING")
     for key, value in Dict_kwargs_setting.items():
         logger.debug(f"{key} = {value}")
+    logger.debug("-"*num_SplitLine + " SWITCH")
     for key, value in Dict_kwargs_switch.items():
+        logger.debug(f"{key} = {value}")
+    logger.debug("-"*num_SplitLine + " HEADER")
+    for key, value in Dict_kwargs_Header.items():
+        logger.debug(f"{key} = {value}")
+    logger.debug("-"*num_SplitLine + " PROJECT INFO")
+    for key, value in Dict_kwargs_ProjectInfo.items():
         logger.debug(f"{key} = {value}")
     logger.debug("-"*num_SplitLine + " FILENAME")
     for DataFile in List_FileName:
         logger.debug(f"Data filename = \"{DataFile}\"")
     logger.debug(f"Number of target filename = {len(List_FileName)}")
-    logger.debug("-"*num_SplitLine + " SWITCH")
+
 
     # ====================================================================== # Collect and merge.
     # 将MTKLSC数据的TXT文件格式转换为CSV格式
@@ -186,8 +193,11 @@ def CollectCSV_task():
 
         # 调用函数 >>> 将分散在不同位置的同类型数据进行合并与处理!!!
         logger.info("."*num_SplitLine + " Processing")
-        df_All = gpkf.MergeData(Path_ExcelFiles, ECD=EncodingFormat, logger=logger, 
-                                **Dict_kwargs_setting)
+        success, result = gpkf.MergeData(Path_ExcelFiles, ECD=EncodingFormat, logger=logger, **Dict_kwargs_setting)
+        if success:
+            df_All = result
+        else:
+            raise Exception(result)
 
         # 检查路径是否存在 否则创建
         Dir_S1_Merged = rf"{Dir_Save}\{FolderName[0]}"

@@ -14,18 +14,47 @@ EXE_PATH = os.path.dirname(os.path.abspath(sys.argv[0]))
 
 #日志 Handler：把日志刷到 Tkinter Text
 class TextHandler(logging.Handler):
-    def __init__(self, text_widget):
+    """日志 Handler：把日志刷到 Tkinter Text"""
+    
+    def __init__(self, text_widget, max_lines=1000):
         super().__init__()
         self.text_widget = text_widget
+        self.max_lines = max_lines  # 限制日志行数防止内存溢出
+        self.setFormatter(logging.Formatter(
+            "%(asctime)s [%(levelname)s]: %(message)s", 
+            datefmt='%Y-%m-%d %H:%M:%S'
+        ))
 
     def emit(self, record):
-        msg = self.format(record)
-        def append():
-            self.text_widget.configure(state='normal')
-            self.text_widget.insert(tk.END, msg + '\n')
-            self.text_widget.configure(state='disabled')
-            self.text_widget.yview(tk.END)   # 自动滚到底
-        self.text_widget.after(0, append)
+        try:
+            msg = self.format(record)
+            
+            def append():
+                # 添加颜色编码
+                self.text_widget.configure(state='normal')
+                
+                # 限制日志行数
+                lines = int(self.text_widget.index('end-1c').split('.')[0])
+                if lines > self.max_lines:
+                    self.text_widget.delete('1.0', f'{lines - self.max_lines}.0')
+                
+                # 根据级别添加不同颜色
+                if record.levelno >= logging.ERROR:
+                    tag = "error"
+                elif record.levelno >= logging.WARNING:
+                    tag = "warning"
+                elif record.levelno >= logging.INFO:
+                    tag = "info"
+                else:
+                    tag = "debug"
+                
+                self.text_widget.insert(tk.END, msg + '\n', tag)
+                self.text_widget.configure(state='disabled')
+                self.text_widget.yview(tk.END)
+            
+            self.text_widget.after(0, append)
+        except Exception:
+            pass  # 避免日志记录本身出错
 
 # 创建一个自定义的Combobox类，封装映射逻辑：
 class MappedCombobox(ttk.Combobox):
@@ -300,21 +329,31 @@ class CSVSummaryGUI:
         # 顶部按钮区
         btn_frame = ttk.Frame(self.log_frame)
         btn_frame.pack(fill=tk.X, pady=(0, 5))
+        
         ttk.Button(btn_frame, text="清空日志", command=self.clear_log).pack(side=tk.RIGHT)
 
+        # 增强的文本区域
         self.log_text = scrolledtext.ScrolledText(
             self.log_frame, 
             wrap=tk.WORD, 
             width=80, 
             height=30,
-            font=("Consolas", 10)
+            font=("Consolas", 10),
+            bg='#f5f5f5'
         )
         self.log_text.pack(fill=tk.BOTH, expand=True)
         self.log_text.config(state=tk.DISABLED)
-        # 把 TextHandler 挂到 logger
-        handler = TextHandler(self.log_text)
-        handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s]: %(message)s", datefmt='%Y-%m-%d %H:%M:%S'))
-        self.logger.addHandler(handler)
+        
+        # 配置颜色标签
+        self.log_text.tag_config("error", foreground="#FF0000")
+        self.log_text.tag_config("warning", foreground="#FF00FF")
+        self.log_text.tag_config("info", foreground="#000000")
+        self.log_text.tag_config("debug", foreground="#0000FF")
+        
+        # 添加TextHandler
+        text_handler = TextHandler(self.log_text)
+        text_handler.setLevel(logging.DEBUG)
+        self.logger.addHandler(text_handler)
 
     def clear_log(self):
         """清空日志框"""
@@ -381,7 +420,7 @@ class CSVSummaryGUI:
         insert('2. 当某个测试项数据报错时，其可能在测试途中出现程式变动导致增加若干列数据，表头与数据对应出现异常！！！\n')
         insert('3. 请谨慎使用该程序！！！\n\n')
 
-        insert('Build: 2024.09\nUpdated: 2025.11.06\n@PERRY\nBR~ :]', 'bold')
+        insert('Build: 2024.09\nUpdated: 2025.11.18\n@PERRY\nBR~ :]', 'bold')
 
         help_text.config(state='disabled')  # 设为只读
         help_text.pack(fill='both', expand=True)

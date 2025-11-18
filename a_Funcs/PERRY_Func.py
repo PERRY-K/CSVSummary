@@ -1,4 +1,5 @@
 import os
+import sys
 import re
 import logging
 from functools import lru_cache
@@ -178,17 +179,27 @@ def MergeData(Path_ExcelFiles=[],
 
     # -------> 如果没有找到任何文件，返回错误提示
     if not Path_ExcelFiles:
-        return "\n-------> Error: No files found.\n"
+        return False, "\n-------> Error: No files found.\n"
 
     # Merge the same type of data under different paths!!
     # 读取Excel文件数据并将所遍历数据追加至总数据变量中
     missing_values = ['-nan(ind)', '=-nan(ind)', 'nan', 'NaN', 'NAN', 'NULL', 'null', '', 'None', 'none', 'NONE', 
                       'NA', 'na', 'Na', '#N/A', '#NUM!', '#VALUE!', '#NAME?']
-    df_Data = pd.read_csv(Path_ExcelFiles[0], sep=Str_Sep, na_values=missing_values, encoding=ECD)
+    try:
+        df_Data = pd.read_csv(Path_ExcelFiles[0], sep=Str_Sep, na_values=missing_values, encoding=ECD)
+    except pd.errors.ParserError as e:
+        logger.error(f"读取CSV文件出错: {Path_ExcelFiles[0]}")
+        return False, e
+
     df_Spec = df_Data.iloc[0:3, :]
     if len(Path_ExcelFiles) > 1:
         for Pfs in Path_ExcelFiles[1:]:
-            df_temp = pd.read_csv(Pfs, sep=Str_Sep, na_values=missing_values, encoding=ECD)
+            try:
+                df_temp = pd.read_csv(Pfs, sep=Str_Sep, na_values=missing_values, encoding=ECD)
+            except pd.errors.ParserError as e:
+                logger.error(f"读取csv文件出错: {Pfs}")
+                return False, e
+
             df_Data = pd.concat([df_Data, df_temp], ignore_index=True)
 
     # 检查是否存在列名 >> 用于Check是否为Qualcomm LSC数据格式
@@ -202,7 +213,7 @@ def MergeData(Path_ExcelFiles=[],
 
     # -------> 检查是否读取了任何数据
     if df_Data.empty:
-        return "\n-------> Error: No data loaded.\n"
+        return False, "\n-------> Error: No data loaded.\n"
     else:
         logger.info(f">>>> {len(df_Data)} pieces of data were collected.")
 
@@ -288,7 +299,7 @@ def MergeData(Path_ExcelFiles=[],
     logger.info(f">>>> {len(df_Data)} pieces of data are saved.")
     logger.info("Data merging and processing is complete!!")
     
-    return df_All
+    return True, df_All
 #======================================================================# << Function end
 #======================================================================# >> Function begin
 """
