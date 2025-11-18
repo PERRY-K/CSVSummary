@@ -1,7 +1,7 @@
 """
 @PERRY
 Bulid: 2024.09
-Update: 2025.11.04
+Update: 2025.11.14
 Version: Ver 1.9.2
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
@@ -70,6 +70,7 @@ def CollectCSV_task():
         with open(Path_INI, 'r', encoding=EncodingFormat_2) as f:
             conf.read_file(f)
     # conf.read(Path_INI)
+    # 数据处理设置
     Dir_Load = conf['Directory']['Dir_Load'] # 数据文件 >> 加载路径
     Dir_Save = conf['Directory']['Dir_Save'] # 数据文件 << 输出路径
     Dict_kwargs_setting = {
@@ -99,6 +100,13 @@ def CollectCSV_task():
     Dict_kwargs_ProjectInfo = {
         "PN_Client": conf.get('ProjectInfo','ProjectName_Client'), 
         "ProjectStage": conf.get('ProjectInfo','ProjectStage_Client')
+    }
+    # 表头信息配置
+    Dict_kwargs_Header = {
+        "ID": conf.get('Header','ID'), 
+        "time": conf.get('Header','time'), 
+        "result": conf.get('Header','result'), 
+        "MTKLSC_Header": conf.getint('Header','MTKLSC_Header'), 
     }
 
     # ====================================================================== # Setting logger.
@@ -132,7 +140,7 @@ def CollectCSV_task():
     if Str_MTKLSC in List_FileName:
         logger.info("="*num_SplitLine + " TXT to CSV..")
         Path_TXTFiles = glob.glob(rf'{Dir_Load}\**\{Str_MTKLSC}*.txt', recursive=True)
-        logger.info(gpkf.MTKLSC2CSV(Path_TXTFiles, logger=logger))
+        logger.info(gpkf.MTKLSC2CSV(Path_TXTFiles, Header=Dict_kwargs_Header["MTKLSC_Header"], logger=logger))
 
     # 创建空List用于储存若干DF数据变量和文件路径
     List_DF = []

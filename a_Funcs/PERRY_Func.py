@@ -343,28 +343,30 @@ Bulid: 2025.01.09
 Update: 2025.01.09
 Description: 将MTK LSC数据文件resultssummary.txt转换为resultssummary.csv并增加表头信息 MTK OTP Tool Version为20200903
 """
-def MTKLSC2CSV(Path_TXTFiles, logger=CreateLogger):
+def MTKLSC2CSV(Path_TXTFiles, Header=0, logger=logging.getLogger(__name__)):
     """将MTK LSC数据文件resultssummary.txt转换为resultssummary.csv并增加表头信息 MTK OTP Tool Version为20200903"""
     # -------> 如果没有找到任何文件，返回错误提示
     if not Path_TXTFiles:
         return "-------> Warning: The resultssummary.txt was not found.\n"
     
-    # # 定义表头信息存储至List中
-    List_MTKLSCHeader = [
-        "Camera ID", "Fuse ID", "Test time", "result_Cali", "result", "NULL_1", "rawName",
-        "H_TotalTime", "Total time", 
-        "H_R_Center", "NULL_2", "R_Center", 
-        "H_G_Center", "NULL_3", "G_Center", 
-        "H_B_Center", "NULL_4", "B_Center"
-    ]
-    # 定义表头信息存储至List中
-    # List_MTKLSCHeader = [
-    #     "Fuse ID", "Camera ID", "Test time", "result_Cali", "result", "NULL_1", "rawName",
-    #     "H_TotalTime", "Total time", 
-    #     "H_R_Center", "NULL_2", "R_Center", 
-    #     "H_G_Center", "NULL_3", "G_Center", 
-    #     "H_B_Center", "NULL_4", "B_Center"
-    # ]
+    # 定义表头信息存储至List中, 两种ID排列顺序
+    if Header == 0:
+        List_MTKLSCHeader = [
+            "Camera ID", "Fuse ID", "Test time", "result_Cali", "result", "NULL_1", "rawName",
+            "H_TotalTime", "Total time", 
+            "H_R_Center", "NULL_2", "R_Center", 
+            "H_G_Center", "NULL_3", "G_Center", 
+            "H_B_Center", "NULL_4", "B_Center"
+        ]
+    elif Header == 1:
+        List_MTKLSCHeader = [
+            "Fuse ID", "Camera ID", "Test time", "result_Cali", "result", "NULL_1", "rawName",
+            "H_TotalTime", "Total time", 
+            "H_R_Center", "NULL_2", "R_Center", 
+            "H_G_Center", "NULL_3", "G_Center", 
+            "H_B_Center", "NULL_4", "B_Center"
+        ]
+
     for i in range(1,14):
         List_HnV_1 = [
             f"H_RG_Pre_{i}", f"RG_Pre_{i}",
