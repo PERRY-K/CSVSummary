@@ -321,12 +321,12 @@ class GoldenReportGenerator:
         str_BG = "BG"
 
         # 读取原始数据并计算
-        dict_Origin = [self.ID_0, self.ID_1, "OTP_RG", "OTP_BG"]
-        dict_Calc = [self.ID_0, self.ID_1, "R/G_DEC", "B/G_DEC"]
+        List_Origin = [self.ID_0, self.ID_1, "OTP_RG", "OTP_BG"]
+        List_Calc = [self.ID_0, self.ID_1, "R/G_DEC", "B/G_DEC"]
 
         df_Calc_WB_QC = pd.DataFrame()
-        df_OriginData = self.Dict_SheetDF["QC_WB_Golden"][dict_Origin]
-        df_Calc_WB_QC[dict_Calc] = df_OriginData[dict_Origin]
+        df_OriginData = self.Dict_SheetDF["QC_WB_Golden"][List_Origin]
+        df_Calc_WB_QC[List_Calc] = df_OriginData[List_Origin]
         df_Calc_WB_QC[str_RG] = (df_Calc_WB_QC["R/G_DEC"]-0.5)/1024
         df_Calc_WB_QC[str_BG] = (df_Calc_WB_QC["B/G_DEC"]-0.5)/1024
         meanRG = df_Calc_WB_QC[str_RG].mean()
@@ -334,6 +334,55 @@ class GoldenReportGenerator:
         df_Calc_WB_QC[str_Dist] = np.sqrt((meanRG-df_Calc_WB_QC[str_RG])**2 + (meanBG-df_Calc_WB_QC[str_BG])**2)
         
         return df_Calc_WB_QC, [str_Dist, str_RG, str_BG]
+
+    def _Calc_LSC_QC(self):
+        # 参数设置
+        coef = [0.299, 0.587, 0.114]
+        ROI_25Blocks = [1, 5, 9, 13, 17, 52, 56, 60, 64, 68, 103, 107, 111, 115, 119, 154, 158, 162, 166, 170, 205, 209, 213, 217, 221]
+        idx_5 = [0, 4, 12, 20, 24]
+        
+        # 处理表头
+        List_Block_R = [f"BlockR[{i}]" for i in ROI_25Blocks]
+        List_Block_Gr = [f"BlockGr[{i}]" for i in ROI_25Blocks]
+        List_Block_Gb = [f"BlockGb[{i}]" for i in ROI_25Blocks]
+        List_Block_B = [f"BlockB[{i}]" for i in ROI_25Blocks]
+
+        # 读取原始数据
+        np_R = self.Dict_SheetDF["QC_LSC_R"].loc[:, List_Block_R].values
+        np_Gr = self.Dict_SheetDF["QC_LSC_Gr"].loc[:, List_Block_Gr].values
+        np_Gb = self.Dict_SheetDF["QC_LSC_Gb"].loc[:, List_Block_Gb].values
+        np_B = self.Dict_SheetDF["QC_LSC_B"].loc[:, List_Block_B].values
+
+        # 计算Y Shading Dist.
+        np_G = (np_Gr+np_Gb)/2
+        np_Y = coef[0]*np_R[:, idx_5] + coef[1]*np_G[:, idx_5] + coef[2]*np_B[:, idx_5]
+        np_Y_Dist = np_Y[:, [0, 1, 3, 4]] / np_Y[:, [2]]
+        np_Y_Dist = np_Y_Dist - np.mean(np_Y_Dist, axis=0)
+        np_Y_Dist = np.c_[np_Y_Dist, np.linalg.norm(np_Y_Dist, axis=1, keepdims=True)]
+        # 计算Color Shading Dist.
+        np_RG_Dist = np_R/np_G
+        np_RG_Dist = np_RG_Dist - np.mean(np_RG_Dist, axis=0)
+        np_RG_Dist = np.c_[np_RG_Dist, np.linalg.norm(np_RG_Dist, axis=1, keepdims=True)]
+        np_BG_Dist = np_B/np_G
+        np_BG_Dist = np_BG_Dist - np.mean(np_BG_Dist, axis=0)
+        np_BG_Dist = np.c_[np_BG_Dist, np.linalg.norm(np_BG_Dist, axis=1, keepdims=True)]
+        # 计算Total Shading Dist.
+        np_Total_Dist = np.linalg.norm(np.c_[np_Y_Dist[:, [4]], np_RG_Dist[:, [24]], np_BG_Dist[:, [24]]], axis=1, keepdims=True)
+        df_Shading_Diff_QC = self.Dict_SheetDF["QC_LSC_R"][[self.ID_0, self.ID_1]]
+        df_Shading_Diff_QC.loc[:, "Total_Dis"] = np_Total_Dist
+
+        # 导出csv文件验证功能
+        sw_Check = True
+        if sw_Check:
+            List_ROI_Y4 = [f"Y{i+1}/Y13" for i in [0, 4, 12, 20, 24]]
+            List_ROI_RG25 = [f"Block_RG_{i}" for i in ROI_25Blocks]
+            List_ROI_BG25 = [f"Block_BG_{i}" for i in ROI_25Blocks]
+            df_Tmp = self.Dict_SheetDF["QC_LSC_R"][[self.ID_0, self.ID_1]]
+            df_Tmp.loc[:, [*List_ROI_Y4, *List_ROI_RG25, *List_ROI_BG25]] = np.c_[np_Y_Dist[:, 0:5], np_RG_Dist[:, 0:25], np_BG_Dist[:, 0:25]]
+            Path_toSave = os.path.join(self.Dir_CSV, "_Check_LSC_Dist_QC.csv")
+            df_Tmp.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
+
+        return df_Shading_Diff_QC, "Total_Dis"
 
     def _SelectByData(self, df_Result, df_Tmp, id_column, data_column, 
                       SortMin2Max=True, num_samples=14, Platform='QC', NumSet=2, Mark='AWB_Golden'):
@@ -380,7 +429,7 @@ class GoldenReportGenerator:
         
         return df_Result
 
-    def _Select_WB_QC(self, df_Data, df_Result, Platform="QC", NumSet=1, List_NumSamples=[14,5,1,1,1,1]):
+    def _Select_WB(self, df_Result, Platform="QC", NumSet=1, List_NumSamples=[14,5,1,1,1,1]):
         # WB Sample挑选数量
         num_WB_Golden = List_NumSamples[0]
         num_WB_Limit = List_NumSamples[1]
@@ -395,7 +444,7 @@ class GoldenReportGenerator:
         # 挑选WB Golden Sample
         df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
                                        SortMin2Max=True, num_samples=num_WB_Golden, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_Golden")
+                                       Platform=Platform, NumSet=NumSet, Mark="WB_GS")
         # 挑选WB Limit Sample
         df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
                                        SortMin2Max=False, num_samples=num_WB_Limit, 
@@ -420,7 +469,28 @@ class GoldenReportGenerator:
         self.logger.info("> AWB Qualcomm golden and limit sample selected.")
         return df_Result
 
+    def _Select_LSC_QC(self, df_Result, Platform="QC", NumSet=3, List_NumSamples=[6, 3]):
+        df_Calc_LSC_QC = self._Calc_LSC_QC()
+        # Shading Sample挑选数量(Qualcomm)
+        num_LSC_Golden = List_NumSamples[0]
+        num_LSC_Limit = List_NumSamples[1]
+
+        # Call Function >> 处理原始数据
+        df_Calc_LSC_QC, str_TotalDist = self._Calc_LSC_QC()
+        # 挑选Shading Golden Sample(Qualcomm)
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_LSC_QC[[self.ID_0, str_TotalDist]], id_column=self.ID_0, data_column=str_TotalDist, 
+                                       SortMin2Max=True, num_samples=num_LSC_Golden, 
+                                       Platform=Platform, NumSet=NumSet, Mark="LSC_GS")
+        # 挑选Shading Limit Sample(Qualcomm)
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_LSC_QC[[self.ID_0, str_TotalDist]], id_column=self.ID_0, data_column=str_TotalDist, 
+                                       SortMin2Max=False, num_samples=num_LSC_Limit, 
+                                       Platform=Platform, NumSet=NumSet, Mark="LSC_Limit")
+        
+        return df_Result
+
     def SelectSamples(self, TimeStamp="xxxx_xxxx_xxxxxx"):
+        Platform_QC = "QC"
+        NumSet = 3
         Path_toSave = os.path.join(self.Dir_CSV, f"Selection_Result_{TimeStamp}.csv")
 
         # 获取基数样品ID信息
@@ -430,9 +500,10 @@ class GoldenReportGenerator:
         df_Result = self.DF_Result
         
         # 按顺序进行Sample挑选
-        df_Result = self._Select_WB_QC(df_Data=Dict_SheetDF["QC_WB_Golden"], df_Result=df_Result, 
-                                        Platform="QC", NumSet=3, List_NumSamples=[14,5,1,1,1,1])
-        
+        # 挑选WB Samples(Qualcomm)
+        df_Result = self._Select_WB(df_Result=df_Result, Platform=Platform_QC, NumSet=NumSet, List_NumSamples=[14,5,1,1,1,1])
+        # 挑选LSC Samples(Qualcomm)
+        df_Result = self._Select_LSC_QC(df_Result=df_Result, Platform=Platform_QC, NumSet=NumSet, List_NumSamples=[6, 3])
 
         # 保存筛选结果
         df_Result.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
