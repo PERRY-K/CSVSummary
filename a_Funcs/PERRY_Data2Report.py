@@ -3,6 +3,7 @@ import re
 import logging
 from pathlib import Path
 from typing import Dict, Optional
+import itertools
 
 import pandas as pd
 import numpy as np
@@ -303,7 +304,7 @@ class GoldenReportGenerator:
             
             try:
                 # 读取CSV文件->删除规格行和空列->存放字典中
-                raw_df = pd.read_csv(file_path, sep=',')
+                raw_df = pd.read_csv(file_path, sep=',', encoding=self.EncodingFormat)
                 raw_df.drop(index=[0, 1, 2], inplace=True) if raw_df.iloc[0:3, 0:2].isna().all().all() else raw_df
                 raw_df.dropna(axis=1, how="all", inplace=True)
                 raw_df.reset_index(drop=True, inplace=True)
@@ -336,6 +337,9 @@ class GoldenReportGenerator:
         return df_Calc_WB_QC, [str_Dist, str_RG, str_BG]
 
     def _Calc_LSC_QC(self):
+        """
+        读取Qualcomm LSC数据到二维numpy数组中计算，最终返回Dist数据。
+        """
         # 参数设置
         coef = [0.299, 0.587, 0.114]
         ROI_25Blocks = [1, 5, 9, 13, 17, 52, 56, 60, 64, 68, 103, 107, 111, 115, 119, 154, 158, 162, 166, 170, 205, 209, 213, 217, 221]
@@ -347,7 +351,7 @@ class GoldenReportGenerator:
         List_Block_Gb = [f"BlockGb[{i}]" for i in ROI_25Blocks]
         List_Block_B = [f"BlockB[{i}]" for i in ROI_25Blocks]
 
-        # 读取原始数据
+        # 读取原始数据到numpy数组进行计算
         np_R = self.Dict_SheetDF["QC_LSC_R"].loc[:, List_Block_R].values
         np_Gr = self.Dict_SheetDF["QC_LSC_Gr"].loc[:, List_Block_Gr].values
         np_Gb = self.Dict_SheetDF["QC_LSC_Gb"].loc[:, List_Block_Gb].values
@@ -383,6 +387,61 @@ class GoldenReportGenerator:
             df_Tmp.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
 
         return df_Shading_Diff_QC, "Total_Dis"
+
+    def _Calc_SFR(self):
+        """
+        读取SFR数据到二维numpy数组中计算，最终返回Dist数据。
+        """
+        # 处理表头
+        List_Field = ["F0.3", "F0.5", "F0.7"]
+        List_Angle = ["RB36", "LB144", "LT216", "RT324"]
+        List_HV = ["H", "V"]
+        List_DataHeader = ["F0.0_Center0_H", "F0.0_Center0_V"]
+        List_DataHeader.extend([f"{a}_{b}_{c}" for a, b, c in itertools.product(List_Field, List_Angle, List_HV)])
+        # 读取原始数据到numpy数组进行计算
+        np_SFR = self.Dict_SheetDF["SFR"].loc[:, List_DataHeader].values
+        np_SFR_Diff = np.sqrt(np.square(np_SFR - np.mean(np_SFR, axis=0, keepdims=True)))
+        np_Delta_Dist = np.c_[np.mean(np_SFR_Diff[:, :2], axis=1, keepdims=True), 
+                              np.mean(np_SFR_Diff[:, 18:26], axis=1, keepdims=True)]
+        np_Delta_Dist = np.c_[np_Delta_Dist, 3*np_Delta_Dist[:, [0]]+2*np_Delta_Dist[:, [1]]]
+
+        np_Corner_Vari = np.c_[1 - np.min(np_SFR[:, [18, 20, 22, 24]], axis=1)/np.max(np_SFR[:, [18, 20, 22, 24]], axis=1),
+                               1 - np.min(np_SFR[:, [19, 21, 23, 25]], axis=1)/np.max(np_SFR[:, [19, 21, 23, 25]], axis=1),]
+        np_Corner_Vari = np.c_[np_Corner_Vari, np.max(np_Corner_Vari[:, :2], axis=1)]
+        
+        # 处理挑选SFR Golden所需的Dist数据
+        np_SFR_Dist = np.c_[np_Delta_Dist[:, 2], np_Corner_Vari[:, 2]]
+        n_select = int(np.ceil(len(np_SFR_Dist) * 0.9)) # 前90%的数据量
+        top_indices = np.argsort(-np_SFR_Dist[:, 0])[:n_select] # 第1列从大到小前90%的索引
+        np_SFR_Dist[top_indices, 1] += 1 # 第2列对应索引的元素自加1
+        
+        # 计算SFR Limit挑选所需数据
+        np_Min4 = np.c_[np.min(np_SFR[:, :2], axis=1, keepdims=True), 
+                        np.min(np_SFR[:, 2:10], axis=1, keepdims=True), 
+                        np.min(np_SFR[:, 10:18], axis=1, keepdims=True), 
+                        np.min(np_SFR[:, 18:26], axis=1, keepdims=True), ]
+        
+        df_Calc_SFR = self.Dict_SheetDF["SFR"][[self.ID_0, self.ID_1]]
+        str_Dist = "0.8F Corner Vari_MAX"
+        str_0FMin = "0F_Min"
+        str_03FMin = "0.3F_Min"
+        str_05FMin = "0.5F_Min"
+        str_08FMin = "0.8F_Min"
+        df_Calc_SFR.loc[:, [str_Dist, str_0FMin, str_03FMin, str_05FMin, str_08FMin]] = np.c_[np_SFR_Dist[:, 1], np_Min4]
+        
+        # 验证计算过程
+        sw_Check = True
+        if sw_Check:
+            df_Tmp = self.Dict_SheetDF["SFR"][[self.ID_0, self.ID_1]]
+            df_Tmp.loc[:, ["SFR_DIS", "0.8F Corner Vari_MAX"]] = np_SFR_Dist
+            Path_toSave = os.path.join(self.Dir_CSV, "_Check_SFR.csv")
+            df_Tmp.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
+            print(np_SFR[:, :2].shape)
+            print(np_SFR[:, 2:10].shape)
+            print(np_SFR[:, 10:18].shape)
+            print(np_SFR[:, 18:26].shape)
+
+        return df_Calc_SFR, [str_Dist, str_0FMin, str_03FMin, str_05FMin, str_08FMin]
 
     def _SelectByData(self, df_Result, df_Tmp, id_column, data_column, 
                       SortMin2Max=True, num_samples=14, Platform='QC', NumSet=2, Mark='AWB_Golden'):
@@ -470,7 +529,7 @@ class GoldenReportGenerator:
         return df_Result
 
     def _Select_LSC_QC(self, df_Result, Platform="QC", NumSet=3, List_NumSamples=[6, 3]):
-        df_Calc_LSC_QC = self._Calc_LSC_QC()
+
         # Shading Sample挑选数量(Qualcomm)
         num_LSC_Golden = List_NumSamples[0]
         num_LSC_Limit = List_NumSamples[1]
@@ -485,6 +544,37 @@ class GoldenReportGenerator:
         df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_LSC_QC[[self.ID_0, str_TotalDist]], id_column=self.ID_0, data_column=str_TotalDist, 
                                        SortMin2Max=False, num_samples=num_LSC_Limit, 
                                        Platform=Platform, NumSet=NumSet, Mark="LSC_Limit")
+        
+        return df_Result
+
+    def _Select_SFR(self, df_Result, Platform="QC", NumSet=3, List_NumSamples=[4, 1]):
+
+        # SFR Sample挑选数量
+        num_LSC_Golden = List_NumSamples[0]
+        num_LSC_Limit = List_NumSamples[1]
+
+        # Call Function >> 处理原始数据
+        df_Calc_SFR, [str_Dist, str_0FMin, str_03FMin, str_05FMin, str_08FMin] = self._Calc_SFR()
+        # 挑选SFR Golden Sample
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
+                                       SortMin2Max=True, num_samples=num_LSC_Golden, 
+                                       Platform=Platform, NumSet=NumSet, Mark="SFR_GS")
+        # 挑选Limit Sample (0.0F_Min)
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_0FMin]], id_column=self.ID_0, data_column=str_0FMin, 
+                                       SortMin2Max=True, num_samples=num_LSC_Limit, 
+                                       Platform=Platform, NumSet=NumSet, Mark="SFR_Limit")
+        # 挑选Limit Sample (0.3F_Min)
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_03FMin]], id_column=self.ID_0, data_column=str_03FMin, 
+                                       SortMin2Max=True, num_samples=num_LSC_Limit, 
+                                       Platform=Platform, NumSet=NumSet, Mark="SFR_Limit")
+        # 挑选Limit Sample (0.5F_Min)
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_05FMin]], id_column=self.ID_0, data_column=str_05FMin, 
+                                       SortMin2Max=True, num_samples=num_LSC_Limit, 
+                                       Platform=Platform, NumSet=NumSet, Mark="SFR_Limit")
+        # 挑选Limit Sample (0.8F_Min)
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_08FMin]], id_column=self.ID_0, data_column=str_08FMin, 
+                                       SortMin2Max=True, num_samples=num_LSC_Limit, 
+                                       Platform=Platform, NumSet=NumSet, Mark="SFR_Limit")
         
         return df_Result
 
@@ -504,6 +594,8 @@ class GoldenReportGenerator:
         df_Result = self._Select_WB(df_Result=df_Result, Platform=Platform_QC, NumSet=NumSet, List_NumSamples=[14,5,1,1,1,1])
         # 挑选LSC Samples(Qualcomm)
         df_Result = self._Select_LSC_QC(df_Result=df_Result, Platform=Platform_QC, NumSet=NumSet, List_NumSamples=[6, 3])
+        # 挑选SFR Samples
+        df_Result = self._Select_SFR(df_Result=df_Result, Platform="QC", NumSet=NumSet, List_NumSamples=[4, 1])
 
         # 保存筛选结果
         df_Result.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)

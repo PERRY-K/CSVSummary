@@ -47,7 +47,7 @@ Description: X客户Golden Selection报告中Sheet名称与CSV文件名称对照
 MAP_SheetName = {
     "QC_WB_Golden": "_W08FX32_DoThink_OTP_V1_AWB_QC",
     "AF-QC": "",
-    "SFR": "",
+    "SFR": "_W08FX32_DoThink_Image_V1_MiSFR_VD11",
     "Black Level": "",
     "AEC": "",
     "QC_PD offset LR(Vbin)": "",
