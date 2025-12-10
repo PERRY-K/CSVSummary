@@ -1,7 +1,11 @@
 import os
 import re
 import logging
+from pathlib import Path
+from typing import Dict, Optional
+
 import pandas as pd
+import numpy as np
 import openpyxl
 import openpyxl.styles
 from openpyxl import load_workbook, Workbook
@@ -199,5 +203,250 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
     # 保存XLSX文件
     workbook.save(Path_CPKFile)
     logger.info(f"> Successfully wrote {len(List_CSV)} sheets to the file: {os.path.basename(Path_CPKFile)}")
+
+#======================================================================# << Function end
+#======================================================================# >> Function begin
+"""
+@PERRY
+Bulid: 2025.12.08
+Update: 2025.12.08
+"""
+class GoldenReportGenerator:
+    """
+    Description: 将测试数据写入Golden挑选报告模板同步调整报告公式与格式等内容
+    """
+
+    def __init__(self, Dir_CSV, Path_GRTemplate, MAP_SheetName, EncodingFormat="GB2312", logger=logging.getLogger(__name__)):
+        logger.info("Goden Report Generator is initializing..")
+        # 初始化所需相关参数
+        self.ID_0 = "Camera ID"
+        self.ID_1 = "Fuse ID"
+        self.Dir_CSV = Dir_CSV
+        self.Path_XLSXTemplate = Path_GRTemplate
+        self.SheetNames = MAP_SheetName
+        self.EncodingFormat = EncodingFormat
+        self.logger = logger
+        # 初始化DataFrame数据变量
+        self.Dict_SheetDF = self.LoadCSVData()
+        self.DF_Result = pd.DataFrame({"No.": [], self.ID_0: [], self.ID_1: [], "Platform": None, "SetNo.": [], "Mark": None})
+    
+    def _delete_rows(self, save_path, List_SheetName, keep_rows=20):
+        """
+        删除指定sheet中指定行及其之后的所有行内容
+        """
+        try:
+            # 加载工作簿
+            workbook = load_workbook(self.Path_XLSXTemplate)
+            
+            # 获取指定的sheet
+            for sheet_name in List_SheetName:
+                sheet = workbook[sheet_name]
+
+                # 获取最大行数
+                max_row = sheet.max_row
+                
+                if keep_rows < max_row:
+                    # 删除keep_rows之后的所有行
+                    sheet.delete_rows(keep_rows + 1, max_row - keep_rows)
+                    print(f"已删除 {sheet_name} 的第 {keep_rows + 1} 到 {max_row} 行")
+                    print(f"保留了 {keep_rows} 行，删除了 {max_row - keep_rows} 行")
+                else:
+                    print(f"保留行数 {keep_rows} 大于等于当前行数 {max_row}，无需删除")
+                    
+            # 保存到新文件
+            workbook.save(save_path)
+            print(f"文件已保存到: {save_path}")
+            return True
+            
+        except Exception as e:
+            print(f"操作失败：{str(e)}")
+            return False
+
+    def _find_unique_csv_files(self) -> Dict[str, str]:
+        """
+        根据字典中的非空值查找唯一的CSV文件
+        """
+        target_dir = Path(self.Dir_CSV)
+        
+        # 获取所有CSV文件
+        csv_files = [f.name for f in target_dir.glob("*.csv") if f.is_file()]
+        
+        result = {}
+        
+        for key, value in self.SheetNames.items():
+            if not value:
+                continue
+                
+            search_term = str(value).strip()
+            matches = [f for f in csv_files if search_term in f]
+            
+            if not matches:
+                raise FileNotFoundError(f"未找到包含 '{search_term}' 的文件")
+            if len(matches) > 1:
+                raise ValueError(f"找到多个包含 '{search_term}' 的文件: {matches}")
+                
+            result[key] = matches[0]
+        
+        return result
+    
+    def LoadCSVData(self) -> Dict[str, pd.DataFrame]:
+        """
+        读取CSV文件数据
+        """
+        # 1. 首先查找CSV文件
+        csv_files = self._find_unique_csv_files()
+        
+        # 2. 读取并处理每个CSV文件
+        df_dict = {}
+        for key, filename in csv_files.items():
+            file_path = os.path.join(self.Dir_CSV, filename)
+            
+            try:
+                # 读取CSV文件->删除规格行和空列->存放字典中
+                raw_df = pd.read_csv(file_path, sep=',')
+                raw_df.drop(index=[0, 1, 2], inplace=True) if raw_df.iloc[0:3, 0:2].isna().all().all() else raw_df
+                raw_df.dropna(axis=1, how="all", inplace=True)
+                raw_df.reset_index(drop=True, inplace=True)
+                df_dict[key] = raw_df
+                self.logger.info(f"* Loaded: {key} (Size: {len(raw_df)}) <- '{filename}'")
+            except Exception as e:
+                raise RuntimeError(f"处理文件 '{filename}' 时出错: {str(e)}")
+        
+        return df_dict
+
+    def _Calc_WB_QC(self):
+        # 计算结果的表头
+        str_Dist = "AWB_Dist"
+        str_RG = "RG"
+        str_BG = "BG"
+
+        # 读取原始数据并计算
+        dict_Origin = [self.ID_0, self.ID_1, "OTP_RG", "OTP_BG"]
+        dict_Calc = [self.ID_0, self.ID_1, "R/G_DEC", "B/G_DEC"]
+
+        df_Calc_WB_QC = pd.DataFrame()
+        df_OriginData = self.Dict_SheetDF["QC_WB_Golden"][dict_Origin]
+        df_Calc_WB_QC[dict_Calc] = df_OriginData[dict_Origin]
+        df_Calc_WB_QC[str_RG] = (df_Calc_WB_QC["R/G_DEC"]-0.5)/1024
+        df_Calc_WB_QC[str_BG] = (df_Calc_WB_QC["B/G_DEC"]-0.5)/1024
+        meanRG = df_Calc_WB_QC[str_RG].mean()
+        meanBG = df_Calc_WB_QC[str_BG].mean()
+        df_Calc_WB_QC[str_Dist] = np.sqrt((meanRG-df_Calc_WB_QC[str_RG])**2 + (meanBG-df_Calc_WB_QC[str_BG])**2)
+        
+        return df_Calc_WB_QC, [str_Dist, str_RG, str_BG]
+
+    def _SelectByData(self, df_Result, df_Tmp, id_column, data_column, 
+                      SortMin2Max=True, num_samples=14, Platform='QC', NumSet=2, Mark='AWB_Golden'):
+        """
+        根据测试数据、排序方式、挑选数量、挑选套数进行Sample挑选并返回各类标识。
+        """
+        # 确保df_Result有需要的列
+        required_columns = [id_column, 'Platform', 'SetNo.', 'Mark']
+        for col in required_columns:
+            if col not in df_Result.columns:
+                raise ValueError(f"df_Result必须包含'{col}'列")
+        
+        # 确保df_Tmp有ID列
+        if id_column not in df_Tmp.columns:
+            raise ValueError(f"df_Tmp必须包含'{id_column}'列")
+        
+        # 创建ID到索引的映射
+        id_to_index = {id_val: idx for idx, id_val in enumerate(df_Result[id_column])}
+        
+        # 基于df数据排序
+        tmp_sorted = df_Tmp.sort_values(by=data_column, ascending=SortMin2Max)
+        
+        # 遍历并标注
+        selected_count = 0
+        
+        for _, row in tmp_sorted.iterrows():
+            sample_id = row[id_column]
+            
+            if sample_id in id_to_index:
+                result_idx = id_to_index[sample_id]
+                
+                # 检查Mark是否为空
+                current_mark = df_Result.at[result_idx, 'Mark']
+                if pd.isna(current_mark) or str(current_mark).strip() == '':
+                    # 标注这个样本
+                    SetNo = selected_count//num_samples+1
+                    df_Result.at[result_idx, 'Platform'] = Platform
+                    df_Result.at[result_idx, 'SetNo.'] = SetNo
+                    df_Result.at[result_idx, 'Mark'] = f"{Platform}_{SetNo}_{Mark}"
+                    selected_count += 1
+
+                    if selected_count >= num_samples*NumSet:
+                        break
+        
+        return df_Result
+
+    def _Select_WB_QC(self, df_Data, df_Result, Platform="QC", NumSet=1, List_NumSamples=[14,5,1,1,1,1]):
+        # WB Sample挑选数量
+        num_WB_Golden = List_NumSamples[0]
+        num_WB_Limit = List_NumSamples[1]
+        num_WB_RG_Max = List_NumSamples[2]
+        num_WB_RG_Min = List_NumSamples[3]
+        num_WB_BG_Max = List_NumSamples[4]
+        num_WB_BG_Min = List_NumSamples[5]
+
+        # Call Function >> 处理原始数据
+        df_Calc_WB_QC, [str_Dist, str_RG, str_BG] = self._Calc_WB_QC()
+        
+        # 挑选WB Golden Sample
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
+                                       SortMin2Max=True, num_samples=num_WB_Golden, 
+                                       Platform=Platform, NumSet=NumSet, Mark="WB_Golden")
+        # 挑选WB Limit Sample
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
+                                       SortMin2Max=False, num_samples=num_WB_Limit, 
+                                       Platform=Platform, NumSet=NumSet, Mark="WB_Limit")
+        # 挑选WB RG Max Sample
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_RG]], id_column=self.ID_0, data_column=str_RG, 
+                                       SortMin2Max=False, num_samples=num_WB_RG_Max, 
+                                       Platform=Platform, NumSet=NumSet, Mark="WB_RG_Max")
+        # 挑选WB RG Min Sample
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_RG]], id_column=self.ID_0, data_column=str_RG, 
+                                       SortMin2Max=True, num_samples=num_WB_RG_Min, 
+                                       Platform=Platform, NumSet=NumSet, Mark="WB_RG_Min")
+        # 挑选WB BG Max Sample
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_BG]], id_column=self.ID_0, data_column=str_BG, 
+                                       SortMin2Max=False, num_samples=num_WB_BG_Max, 
+                                       Platform=Platform, NumSet=NumSet, Mark="WB_BG_Max")
+        # 挑选WB BG Min Sample
+        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_BG]], id_column=self.ID_0, data_column=str_BG, 
+                                       SortMin2Max=True, num_samples=num_WB_BG_Min, 
+                                       Platform=Platform, NumSet=NumSet, Mark="WB_BG_Min")
+        
+        self.logger.info("> AWB Qualcomm golden and limit sample selected.")
+        return df_Result
+
+    def SelectSamples(self, TimeStamp="xxxx_xxxx_xxxxxx"):
+        Path_toSave = os.path.join(self.Dir_CSV, f"Selection_Result_{TimeStamp}.csv")
+
+        # 获取基数样品ID信息
+        Dict_SheetDF = self.Dict_SheetDF
+        self.DF_Result[[self.ID_0, self.ID_1]] = next(iter(Dict_SheetDF.values()))[[self.ID_0, self.ID_1]]
+        self.DF_Result.iloc[:, 0] = range(1, len(self.DF_Result) + 1)
+        df_Result = self.DF_Result
+        
+        # 按顺序进行Sample挑选
+        df_Result = self._Select_WB_QC(df_Data=Dict_SheetDF["QC_WB_Golden"], df_Result=df_Result, 
+                                        Platform="QC", NumSet=3, List_NumSamples=[14,5,1,1,1,1])
+        
+
+        # 保存筛选结果
+        df_Result.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
+        print("SelectSample~")
+
+    def ProcessXLSX(self, PN_Client, PN_AAC):
+        logger = self.logger
+        SheetNames = self.SheetNames
+        ReportName = f"{PN_Client}_{PN_AAC}_Golden挑选报告_Vx.xlsx"
+        Path_SaveReport = os.path.join(self.Dir_CSV, ReportName)
+
+        # logger.info("Delete template data..")
+        # self._delete_rows(save_path=Path_SaveReport, List_SheetName=SheetNames.keys(), keep_rows=22)
+        # with pd.ExcelWriter(Path_SaveReport, engine='openpyxl') as writer:
+            # print("Test OK~")
 
 #======================================================================# << Function end

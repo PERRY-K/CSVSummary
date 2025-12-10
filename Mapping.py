@@ -39,3 +39,25 @@ KEY_NAME = {
     ("ProjectInfo", "projectname_client"): "客户项目名称",
     ("ProjectInfo", "projectstage_client"): "客户项目阶段",
 }
+
+"""
+Update: 2025.12.05
+Description: X客户Golden Selection报告中Sheet名称与CSV文件名称对照表.
+"""
+MAP_SheetName = {
+    "QC_WB_Golden": "_W08FX32_DoThink_OTP_V1_AWB_QC",
+    "AF-QC": "",
+    "SFR": "",
+    "Black Level": "",
+    "AEC": "",
+    "QC_PD offset LR(Vbin)": "",
+    "QC_PD offset TB(Hbin)": "",
+    "OIS": "",
+    "QC_LSC_R": "",
+    "QC_LSC_Gr": "",
+    "QC_LSC_Gb": "",
+    "QC_LSC_B": "",
+    "MTK_WB_Golden": "_W08FX32_DoThink_OTP_V1_AWB_MTK",
+    "AF-MTK": "",
+    "MTK_LSC_Raw_data": "",
+}
