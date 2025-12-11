@@ -48,8 +48,8 @@ MAP_SheetName = {
     "QC_WB_Golden": "_W08FX32_DoThink_OTP_V1_AWB_QC",
     "AF-QC": "",
     "SFR": "_W08FX32_DoThink_Image_V1_MiSFR_VD11",
-    "Black Level": "",
-    "AEC": "",
+    "Black Level": "_W08FX32_DoThink_Image_V1_MiDarkTest_VE1",
+    "AEC": "_W08FX32_DoThink_OTP_V1_AEC",
     "QC_PD offset LR(Vbin)": "",
     "QC_PD offset TB(Hbin)": "",
     "OIS": "",
@@ -59,5 +59,5 @@ MAP_SheetName = {
     "QC_LSC_B": "QCOM_LSC_B",
     "MTK_WB_Golden": "_W08FX32_DoThink_OTP_V1_AWB_MTK",
     "AF-MTK": "",
-    "MTK_LSC_Raw_data": "",
+    "MTK_LSC_Raw_data": "resultssummary",
 }
