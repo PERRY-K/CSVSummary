@@ -316,25 +316,20 @@ class GoldenReportGenerator:
         return df_dict
 
     def _Calc_WB_QC(self):
-        # 计算结果的表头
-        str_Dist = "AWB_Dist"
-        str_RG = "RG"
-        str_BG = "BG"
+        # 处理表头(原始数据 or Distance)
+        List_DistHeader = ["RG", "BG", "AWB_Dist"]
 
-        # 读取原始数据并计算
-        List_Origin = [self.ID_0, self.ID_1, "OTP_RG", "OTP_BG"]
-        List_Calc = [self.ID_0, self.ID_1, "R/G_DEC", "B/G_DEC"]
-
-        df_Calc_WB_QC = pd.DataFrame()
-        df_OriginData = self.Dict_SheetDF["QC_WB_Golden"][List_Origin]
-        df_Calc_WB_QC[List_Calc] = df_OriginData[List_Origin]
-        df_Calc_WB_QC[str_RG] = (df_Calc_WB_QC["R/G_DEC"]-0.5)/1024
-        df_Calc_WB_QC[str_BG] = (df_Calc_WB_QC["B/G_DEC"]-0.5)/1024
-        meanRG = df_Calc_WB_QC[str_RG].mean()
-        meanBG = df_Calc_WB_QC[str_BG].mean()
-        df_Calc_WB_QC[str_Dist] = np.sqrt((meanRG-df_Calc_WB_QC[str_RG])**2 + (meanBG-df_Calc_WB_QC[str_BG])**2)
+        # 读取原始数据到numpy数组进行计算
+        np_OTP = self.Dict_SheetDF["QC_WB_Golden"].loc[:, ["OTP_RG", "OTP_BG"]].values
+        np_Gain = (np_OTP[:, :]-0.5)/1024 # RG, BG
+        np_Gain_Diff = np_Gain - np.mean(np_Gain, axis=0, keepdims=True) # 中心化: RG-meanRG, BG-meanBG
+        np_Dist = np.c_[np_Gain, np.linalg.norm(np_Gain_Diff, axis=1, keepdims=True)] # 计算样本到数据中心点的欧氏距离：Dist.
         
-        return df_Calc_WB_QC, [str_Dist, str_RG, str_BG]
+        # 创建df变量存储Dist计算结果并返回
+        df_Calc_WB_QC = self.Dict_SheetDF["QC_WB_Golden"][[self.ID_0, self.ID_1]]
+        df_Calc_WB_QC.loc[:, List_DistHeader] = np_Dist
+        
+        return df_Calc_WB_QC, List_DistHeader
 
     def _Calc_LSC_QC(self):
         """
@@ -345,7 +340,7 @@ class GoldenReportGenerator:
         ROI_25Blocks = [1, 5, 9, 13, 17, 52, 56, 60, 64, 68, 103, 107, 111, 115, 119, 154, 158, 162, 166, 170, 205, 209, 213, 217, 221]
         idx_5 = [0, 4, 12, 20, 24]
         
-        # 处理表头
+        # 处理表头(原始数据 or Distance)
         List_Block_R = [f"BlockR[{i}]" for i in ROI_25Blocks]
         List_Block_Gr = [f"BlockGr[{i}]" for i in ROI_25Blocks]
         List_Block_Gb = [f"BlockGb[{i}]" for i in ROI_25Blocks]
@@ -372,6 +367,8 @@ class GoldenReportGenerator:
         np_BG_Dist = np.c_[np_BG_Dist, np.linalg.norm(np_BG_Dist, axis=1, keepdims=True)]
         # 计算Total Shading Dist.
         np_Total_Dist = np.linalg.norm(np.c_[np_Y_Dist[:, [4]], np_RG_Dist[:, [24]], np_BG_Dist[:, [24]]], axis=1, keepdims=True)
+        
+        # 创建df变量存储Dist计算结果并返回
         df_Shading_Diff_QC = self.Dict_SheetDF["QC_LSC_R"][[self.ID_0, self.ID_1]]
         df_Shading_Diff_QC.loc[:, "Total_Dis"] = np_Total_Dist
 
@@ -392,12 +389,15 @@ class GoldenReportGenerator:
         """
         读取SFR数据到二维numpy数组中计算，最终返回Dist数据。
         """
-        # 处理表头
+        # 处理表头(原始数据 or Distance)
+        List_DistHeader = ["0.8F Corner Vari_MAX", "0F_Min", "0.3F_Min", "0.5F_Min", "0.8F_Min"]
+
         List_Field = ["F0.3", "F0.5", "F0.7"]
         List_Angle = ["RB36", "LB144", "LT216", "RT324"]
         List_HV = ["H", "V"]
         List_DataHeader = ["F0.0_Center0_H", "F0.0_Center0_V"]
         List_DataHeader.extend([f"{a}_{b}_{c}" for a, b, c in itertools.product(List_Field, List_Angle, List_HV)])
+
         # 读取原始数据到numpy数组进行计算
         np_SFR = self.Dict_SheetDF["SFR"].loc[:, List_DataHeader].values
         np_SFR_Diff = np.sqrt(np.square(np_SFR - np.mean(np_SFR, axis=0, keepdims=True)))
@@ -421,13 +421,9 @@ class GoldenReportGenerator:
                         np.min(np_SFR[:, 10:18], axis=1, keepdims=True), 
                         np.min(np_SFR[:, 18:26], axis=1, keepdims=True), ]
         
+        # 创建df变量存储Dist计算结果并返回
         df_Calc_SFR = self.Dict_SheetDF["SFR"][[self.ID_0, self.ID_1]]
-        str_Dist = "0.8F Corner Vari_MAX"
-        str_0FMin = "0F_Min"
-        str_03FMin = "0.3F_Min"
-        str_05FMin = "0.5F_Min"
-        str_08FMin = "0.8F_Min"
-        df_Calc_SFR.loc[:, [str_Dist, str_0FMin, str_03FMin, str_05FMin, str_08FMin]] = np.c_[np_SFR_Dist[:, 1], np_Min4]
+        df_Calc_SFR.loc[:, List_DistHeader] = np.c_[np_SFR_Dist[:, 1], np_Min4]
         
         # 验证计算过程
         sw_Check = True
@@ -441,7 +437,7 @@ class GoldenReportGenerator:
             print(np_SFR[:, 10:18].shape)
             print(np_SFR[:, 18:26].shape)
 
-        return df_Calc_SFR, [str_Dist, str_0FMin, str_03FMin, str_05FMin, str_08FMin]
+        return df_Calc_SFR, List_DistHeader
 
     def _SelectByData(self, df_Result, df_Tmp, id_column, data_column, 
                       SortMin2Max=True, num_samples=14, Platform='QC', NumSet=2, Mark='AWB_Golden'):
@@ -579,7 +575,7 @@ class GoldenReportGenerator:
         return df_Result
 
     def SelectSamples(self, TimeStamp="xxxx_xxxx_xxxxxx"):
-        Platform_QC = "QC"
+        Platform = "QC"
         NumSet = 3
         Path_toSave = os.path.join(self.Dir_CSV, f"Selection_Result_{TimeStamp}.csv")
 
@@ -591,11 +587,11 @@ class GoldenReportGenerator:
         
         # 按顺序进行Sample挑选
         # 挑选WB Samples(Qualcomm)
-        df_Result = self._Select_WB(df_Result=df_Result, Platform=Platform_QC, NumSet=NumSet, List_NumSamples=[14,5,1,1,1,1])
+        df_Result = self._Select_WB(df_Result=df_Result, Platform=Platform, NumSet=NumSet, List_NumSamples=[14,5,1,1,1,1])
         # 挑选LSC Samples(Qualcomm)
-        df_Result = self._Select_LSC_QC(df_Result=df_Result, Platform=Platform_QC, NumSet=NumSet, List_NumSamples=[6, 3])
+        df_Result = self._Select_LSC_QC(df_Result=df_Result, Platform=Platform, NumSet=NumSet, List_NumSamples=[6, 3])
         # 挑选SFR Samples
-        df_Result = self._Select_SFR(df_Result=df_Result, Platform="QC", NumSet=NumSet, List_NumSamples=[4, 1])
+        df_Result = self._Select_SFR(df_Result=df_Result, Platform=Platform, NumSet=NumSet, List_NumSamples=[4, 1])
 
         # 保存筛选结果
         df_Result.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
