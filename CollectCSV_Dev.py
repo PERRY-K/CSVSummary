@@ -1,7 +1,7 @@
 """
 @PERRY
 Bulid: 2024.09
-Update: 2025.12.10
+Update: 2025.12.12
 Version: Ver 1.9.4
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
@@ -381,7 +381,10 @@ def CollectCSV_task():
     if Dict_kwargs_switch["sw_GoldenReport"]:
         logger.info("="*num_SplitLine + " Processing Golden Report..")
         Path_GRTemplate = r"D:\CCM-00-R094-A9 Golden挑选报告_Vx.xlsx"
-        GoldenReport = gpk_d2r.GoldenReportGenerator(Dir_CSV=Dir_S2_Filtered, Path_GRTemplate=Path_GRTemplate, MAP_SheetName=gpk_map.MAP_SheetName, logger=logger)
+        GoldenReport = gpk_d2r.GoldenReportGenerator(Dir_CSV=Dir_S2_Filtered, Path_GRTemplate=Path_GRTemplate, 
+                                                     MAP_SheetName=gpk_map.MAP_SheetName, 
+                                                     num_Set=2, 
+                                                     logger=logger)
         GoldenReport.ProcessXLSX(PN_Client=Dict_kwargs_ProjectInfo["PN_Client"], PN_AAC=ProjectName)
         GoldenReport.SelectSamples(TimeStamp=curTime)
 

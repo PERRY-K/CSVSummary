@@ -217,7 +217,7 @@ class GoldenReportGenerator:
     Description: 将测试数据写入Golden挑选报告模板同步调整报告公式与格式等内容
     """
 
-    def __init__(self, Dir_CSV, Path_GRTemplate, MAP_SheetName, EncodingFormat="GB2312", logger=logging.getLogger(__name__)):
+    def __init__(self, Dir_CSV, Path_GRTemplate, MAP_SheetName, num_Set=1, EncodingFormat="GB2312", logger=logging.getLogger(__name__)):
         logger.info("Goden Report Generator is initializing..")
         # 初始化所需相关参数
         self.ID_0 = "Camera ID"
@@ -227,9 +227,10 @@ class GoldenReportGenerator:
         self.SheetNames = MAP_SheetName
         self.EncodingFormat = EncodingFormat
         self.logger = logger
-        # 初始化DataFrame数据变量
+        # 初始化数据变量
         self.Dict_SheetDF = self.LoadCSVData()
         self.DF_Result = pd.DataFrame({"No.": [], self.ID_0: [], self.ID_1: [], "Platform": None, "SetNo.": [], "Mark": None})
+        self.num_Set = num_Set
     
     def _delete_rows(self, save_path, List_SheetName, keep_rows=20):
         """
@@ -399,7 +400,7 @@ class GoldenReportGenerator:
 
         # 创建df变量存储Dist计算结果并返回
         df_Calc = self.Dict_SheetDF["QC_LSC_R"][[self.ID_0, self.ID_1]]
-        df_Calc.loc[:, "Total_Dis"] = np_Total_Dist
+        df_Calc.loc[:, "Total_Dis"] = np_Total_Dist[:, :]
 
         # 导出csv文件验证功能
         sw_Check = True
@@ -419,7 +420,7 @@ class GoldenReportGenerator:
         读取SFR数据到二维numpy数组中计算，最终返回Dist结果。
         """
         # 处理表头(原始数据 or Distance)
-        List_DistHeader = ["0.8F Corner Vari_MAX", "0F_Min", "0.3F_Min", "0.5F_Min", "0.8F_Min"]
+        List_DistHeader = ["SFR_DIS", "0.8F Corner Vari_MAX", "0F_Min", "0.3F_Min", "0.5F_Min", "0.8F_Min"]
 
         List_Field = ["F0.3", "F0.5", "F0.7"]
         List_Angle = ["RB36", "LB144", "LT216", "RT324"]
@@ -439,10 +440,10 @@ class GoldenReportGenerator:
         np_Corner_Vari = np.c_[np_Corner_Vari, np.max(np_Corner_Vari[:, :2], axis=1)]
         
         # 处理挑选SFR Golden所需的Dist数据
-        np_SFR_Dist = np.c_[np_Delta_Dist[:, 2], np_Corner_Vari[:, 2]]
+        np_SFR_Dist = np.c_[np_Delta_Dist[:, [2]], np_Corner_Vari[:, [2]]]
         n_select = int(np.ceil(len(np_SFR_Dist) * 0.9)) # 前90%的数据量
         top_indices = np.argsort(-np_SFR_Dist[:, 0])[:n_select] # 第1列从大到小前90%的索引
-        np_SFR_Dist[top_indices, 1] += 1 # 第2列对应索引的元素自加1
+        np_SFR_Dist[top_indices, 1] += 5 # 第2列对应索引的元素自加
         
         # 计算SFR Limit挑选所需数据
         np_Min4 = np.c_[np.min(np_SFR[:, :2], axis=1, keepdims=True), 
@@ -452,7 +453,7 @@ class GoldenReportGenerator:
         
         # 创建df变量存储Dist计算结果并返回
         df_Calc = self.Dict_SheetDF["SFR"][[self.ID_0, self.ID_1]]
-        df_Calc.loc[:, List_DistHeader] = np.c_[np_SFR_Dist[:, 1], np_Min4]
+        df_Calc.loc[:, List_DistHeader] = np.c_[np_SFR_Dist, np_Min4]
         
         # 验证计算过程
         sw_Check = True
@@ -544,7 +545,7 @@ class GoldenReportGenerator:
         return df_Calc, List_DistHeader
 
     def _SelectByData(self, df_Result, df_Tmp, id_column, data_column, 
-                      SortMin2Max=True, num_samples=14, Platform='QC', NumSet=2, Mark='AWB_Golden'):
+                      SortMin2Max=True, num_samples=14, Platform='QC', Mark='WB_GS'):
         """
         根据测试数据、排序方式、挑选数量、挑选套数进行Sample挑选并返回各类标识。
         """
@@ -557,6 +558,11 @@ class GoldenReportGenerator:
         # 确保df_Tmp有ID列
         if id_column not in df_Tmp.columns:
             raise ValueError(f"df_Tmp必须包含'{id_column}'列")
+        
+        # 确保df_Tmp数据量满足挑选需求
+        if self.num_Set * num_samples > len(df_Tmp):
+            self.logger.info(f"样品数量少于<{Mark}>挑选需求!!")
+            raise ValueError(f"样品数量少于<{Mark}>挑选需求!!")
         
         # 创建ID到索引的映射
         id_to_index = {id_val: idx for idx, id_val in enumerate(df_Result[id_column])}
@@ -583,146 +589,209 @@ class GoldenReportGenerator:
                     df_Result.at[result_idx, 'Mark'] = f"{Platform}_{SetNo}_{Mark}"
                     selected_count += 1
 
-                    if selected_count >= num_samples*NumSet:
+                    if selected_count >= num_samples*self.num_Set:
                         break
         
         return df_Result
 
-    def _Select_WB_QC(self, df_Result, Platform="QC", NumSet=3, List_NumSamples=[14,5,1,1,1,1]):
-        # WB Sample挑选数量
-        num_WB_Golden = List_NumSamples[0]
-        num_WB_Limit = List_NumSamples[1]
-        num_WB_RG_Max = List_NumSamples[2]
-        num_WB_RG_Min = List_NumSamples[3]
-        num_WB_BG_Max = List_NumSamples[4]
-        num_WB_BG_Min = List_NumSamples[5]
+    def _Select_WB_QC(self, df_Result, df_Calc):
+        # 参数设置信息
+        Platform_QC = "QC"
 
-        # Call Function >> 处理原始数据
-        df_Calc_WB_QC, [str_RG, str_BG, str_Dist] = self._Calc_WB_QC()
+        # WB Sample挑选任务信息
+        List_Headers = ["AWB_Dist", "AWB_Dist", "RG", "RG", "BG", "BG"]
+        List_Orders =  [True, False, False, True, False, True]
+        List_NumSelect = [14, 5, 1, 1, 1, 1]
+        List_Marks = ["WB_GS", "WB_Limit", "WB_RG_Max", "WB_RG_Min", "WB_BG_Max", "WB_BG_Min"]
         
-        # 挑选WB Golden Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
-                                       SortMin2Max=True, num_samples=num_WB_Golden, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_GS")
-        # 挑选WB Limit Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
-                                       SortMin2Max=False, num_samples=num_WB_Limit, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_Limit")
-        # 挑选WB RG Max Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_RG]], id_column=self.ID_0, data_column=str_RG, 
-                                       SortMin2Max=False, num_samples=num_WB_RG_Max, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_RG_Max")
-        # 挑选WB RG Min Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_RG]], id_column=self.ID_0, data_column=str_RG, 
-                                       SortMin2Max=True, num_samples=num_WB_RG_Min, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_RG_Min")
-        # 挑选WB BG Max Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_BG]], id_column=self.ID_0, data_column=str_BG, 
-                                       SortMin2Max=False, num_samples=num_WB_BG_Max, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_BG_Max")
-        # 挑选WB BG Min Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_QC[[self.ID_0, str_BG]], id_column=self.ID_0, data_column=str_BG, 
-                                       SortMin2Max=True, num_samples=num_WB_BG_Min, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_BG_Min")
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform_QC, num_samples=num_select, Mark=mark)
         
         self.logger.info("> WB Qulacomm golden and limit sample selected.")
+
         return df_Result
 
-    def _Select_WB_MTK(self, df_Result, Platform="MTK", NumSet=3, List_NumSamples=[12,3,1,1,1,1]):
-        # WB Sample挑选数量
-        num_WB_Golden = List_NumSamples[0]
-        num_WB_Limit = List_NumSamples[1]
-        num_WB_RG_Max = List_NumSamples[2]
-        num_WB_RG_Min = List_NumSamples[3]
-        num_WB_BG_Max = List_NumSamples[4]
-        num_WB_BG_Min = List_NumSamples[5]
+    def _Select_WB_MTK(self, df_Result, df_Calc):
+        # 参数设置信息
+        Platform_MTK = "MTK"
 
-        # Call Function >> 处理原始数据
-        df_Calc_WB_MTK, [str_RG, str_BG, str_Dist] = self._Calc_WB_MTK()
-        
-        # 挑选WB Golden Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_MTK[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
-                                       SortMin2Max=True, num_samples=num_WB_Golden, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_GS")
-        # 挑选WB Limit Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_MTK[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
-                                       SortMin2Max=False, num_samples=num_WB_Limit, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_Limit")
-        # 挑选WB RG Max Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_MTK[[self.ID_0, str_RG]], id_column=self.ID_0, data_column=str_RG, 
-                                       SortMin2Max=False, num_samples=num_WB_RG_Max, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_RG_Max")
-        # 挑选WB RG Min Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_MTK[[self.ID_0, str_RG]], id_column=self.ID_0, data_column=str_RG, 
-                                       SortMin2Max=True, num_samples=num_WB_RG_Min, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_RG_Min")
-        # 挑选WB BG Max Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_MTK[[self.ID_0, str_BG]], id_column=self.ID_0, data_column=str_BG, 
-                                       SortMin2Max=False, num_samples=num_WB_BG_Max, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_BG_Max")
-        # 挑选WB BG Min Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_WB_MTK[[self.ID_0, str_BG]], id_column=self.ID_0, data_column=str_BG, 
-                                       SortMin2Max=True, num_samples=num_WB_BG_Min, 
-                                       Platform=Platform, NumSet=NumSet, Mark="WB_BG_Min")
+        # WB Sample挑选任务信息
+        List_Headers = ["5100K_Dist", "5100K_Dist", "5100K_R/G", "5100K_R/G", "5100K_B/G", "5100K_B/G"]
+        List_Orders =  [True, False, False, True, False, True]
+        List_NumSelect = [12, 3, 1, 1, 1, 1]
+        List_Marks = ["WB_GS", "WB_Limit", "WB_RG_Max", "WB_RG_Min", "WB_BG_Max", "WB_BG_Min"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform_MTK, num_samples=num_select, Mark=mark)
         
         self.logger.info("> WB MTK golden and limit sample selected.")
+
         return df_Result
 
-    def _Select_LSC_QC(self, df_Result, Platform="QC", NumSet=3, List_NumSamples=[6, 3]):
+    def _Select_LSC_QC(self, df_Result, df_Calc):
+        # 参数设置信息
+        Platform_QC = "QC"
 
-        # Shading Sample挑选数量(Qualcomm)
-        num_LSC_Golden = List_NumSamples[0]
-        num_LSC_Limit = List_NumSamples[1]
+        # LSC Sample挑选任务信息
+        List_Headers = ["Total_Dis", "Total_Dis"]
+        List_Orders =  [True, False]
+        List_NumSelect = [6, 3]
+        List_Marks = ["Shading_GS", "Shading_Limit"]
 
-        # Call Function >> 处理原始数据
-        df_Calc_LSC_QC, str_TotalDist = self._Calc_LSC_QC()
-        # 挑选Shading Golden Sample(Qualcomm)
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_LSC_QC[[self.ID_0, str_TotalDist]], id_column=self.ID_0, data_column=str_TotalDist, 
-                                       SortMin2Max=True, num_samples=num_LSC_Golden, 
-                                       Platform=Platform, NumSet=NumSet, Mark="LSC_GS")
-        # 挑选Shading Limit Sample(Qualcomm)
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_LSC_QC[[self.ID_0, str_TotalDist]], id_column=self.ID_0, data_column=str_TotalDist, 
-                                       SortMin2Max=False, num_samples=num_LSC_Limit, 
-                                       Platform=Platform, NumSet=NumSet, Mark="LSC_Limit")
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform_QC, num_samples=num_select, Mark=mark)
         
+        self.logger.info("> Shading golden and limit sample selected.(Qualcomm)")
+
         return df_Result
 
-    def _Select_SFR(self, df_Result, Platform="QC", NumSet=3, List_NumSamples=[4, 1]):
+    def _Select_LSC_MTK(self, df_Result, df_Calc):
+        # 参数设置信息
+        Platform_MTK = "MTK"
 
-        # SFR Sample挑选数量
-        num_LSC_Golden = List_NumSamples[0]
-        num_LSC_Limit = List_NumSamples[1]
+        # LSC Sample挑选任务信息
+        List_Headers = ["Golden", "RG_Max", "RG_Min", "BG_Max", "BG_Min"]
+        List_Orders =  [True, False, True, False, True]
+        List_NumSelect = [7, 3, 2, 3, 2]
+        List_Marks = ["Shading_GS", "Shading_RG_Max", "Shading_RG_Min", "Shading_BG_Max", "Shading_BG_Min"]
 
-        # Call Function >> 处理原始数据
-        df_Calc_SFR, [str_Dist, str_0FMin, str_03FMin, str_05FMin, str_08FMin] = self._Calc_SFR()
-        # 挑选SFR Golden Sample
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
-                                       SortMin2Max=True, num_samples=num_LSC_Golden, 
-                                       Platform=Platform, NumSet=NumSet, Mark="SFR_GS")
-        # 挑选Limit Sample (0.0F_Min)
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_0FMin]], id_column=self.ID_0, data_column=str_0FMin, 
-                                       SortMin2Max=True, num_samples=num_LSC_Limit, 
-                                       Platform=Platform, NumSet=NumSet, Mark="SFR_Limit")
-        # 挑选Limit Sample (0.3F_Min)
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_03FMin]], id_column=self.ID_0, data_column=str_03FMin, 
-                                       SortMin2Max=True, num_samples=num_LSC_Limit, 
-                                       Platform=Platform, NumSet=NumSet, Mark="SFR_Limit")
-        # 挑选Limit Sample (0.5F_Min)
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_05FMin]], id_column=self.ID_0, data_column=str_05FMin, 
-                                       SortMin2Max=True, num_samples=num_LSC_Limit, 
-                                       Platform=Platform, NumSet=NumSet, Mark="SFR_Limit")
-        # 挑选Limit Sample (0.8F_Min)
-        df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc_SFR[[self.ID_0, str_08FMin]], id_column=self.ID_0, data_column=str_08FMin, 
-                                       SortMin2Max=True, num_samples=num_LSC_Limit, 
-                                       Platform=Platform, NumSet=NumSet, Mark="SFR_Limit")
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform_MTK, num_samples=num_select, Mark=mark)
         
+        self.logger.info("> Shading golden and limit sample selected.(MTK)")
+
+        return df_Result
+
+    def _Select_SFR(self, df_Result, df_Calc, Platform="QC"):
+        # 参数设置信息
+
+        # SFR Sample挑选任务信息
+        List_Headers = ["0.8F Corner Vari_MAX", "0F_Min", "0.3F_Min", "0.5F_Min", "0.8F_Min"]
+        List_Orders =  [True, True, True, True, True]
+        List_NumSelect = [4, 1, 1, 1, 1]
+        List_Marks = ["SFR_GS", "SFR_0.0F_Min", "SFR_0.3F_Min", "SFR_0.5F_Min", "SFR_0.8F_Min"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform, num_samples=num_select, Mark=mark)
+        self.logger.info("> SFR golden and limit sample selected.(Qualcomm)")
+
+        return df_Result
+
+    def _Select_OB(self, df_Result, df_Calc, Platform="QC"):
+
+        # OB Sample挑选任务信息
+        List_Headers = ["OB_Dis"]
+        List_Orders =  [True]
+        List_NumSelect = [3]
+        List_Marks = ["OB_GS"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform, num_samples=num_select, Mark=mark)
+        self.logger.info(f"> OB golden selected. ({Platform})")
+
+        return df_Result
+
+    def _Select_AE(self, df_Result, df_Calc, Platform="QC"):
+
+        # AEC Sample挑选任务信息
+        List_Headers = ["AEC_Dist"]
+        List_Orders =  [True]
+        List_NumSelect = [2]
+        List_Marks = ["AE_GS"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform, num_samples=num_select, Mark=mark)
+        self.logger.info(f"> AE golden selected. ({Platform})")
+
+        return df_Result
+    
+    def _Select_Total(self, df_Result, df_Dist, List_Header=[], List_Percentiles=[0.1, 0.35, 0.5, 0.6], Platform="QC"):
+
+        # 参数设置
+        num_QC, num_MTK = [6, 4]
+        str_Dist = "No."
+
+        # 基于4个测试项数据Dist筛选Samples
+        Dict_Percentiles = dict(zip(List_Header, List_Percentiles))
+
+        # 1. 计算每列的PERCENTILE.EXC（排除0%和100%）
+        thresholds = {}
+        for col, q in Dict_Percentiles.items():
+            if q <= 0 or q >= 1:
+                raise ValueError(f"百分位数必须在0和1之间（不含），当前{col}列的{q}无效")
+            
+            # 模拟Excel的PERCENTILE.EXC
+            sorted_vals = df_Dist[col].sort_values().values
+            n = len(sorted_vals)
+            position = (n + 1) * q
+            
+            if position.is_integer():
+                idx = int(position) - 1
+                thresholds[col] = sorted_vals[idx]
+            else:
+                k = int(np.floor(position)) - 1
+                d = position - np.floor(position)
+                thresholds[col] = sorted_vals[k] + d * (sorted_vals[k+1] - sorted_vals[k])
+        
+        self.logger.info("各列筛选阈值:")
+        for col, threshold in thresholds.items():
+            self.logger.info(f"  {col}: {threshold:.4f} (PERCENTILE.EXC {Dict_Percentiles[col]*100}%)")
+        
+        # 2. 创建筛选条件（所有条件必须同时满足）
+        condition = pd.Series([True] * len(df_Dist), index=df_Dist.index)
+        for col, threshold in thresholds.items():
+            condition = condition & (df_Dist[col] < threshold)
+
+        # 3. 筛选数据
+        df_Dist[f'Result_{Platform}'] = np.where(condition, 'OK', 'NG')
+        df_Dist = pd.concat([df_Dist, df_Result[str_Dist]])
+        df_ToSelect = df_Dist[condition]
+
+        # 挑选Total Golden Sample
+        if Platform == "QC":
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Dist[condition][[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
+                                        SortMin2Max=True, num_samples=num_QC, 
+                                        Platform=Platform, Mark="Total_GS")
+        elif Platform == "MTK":
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Dist[condition][[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
+                                        SortMin2Max=True, num_samples=num_MTK, 
+                                        Platform=Platform, Mark="Total_GS")
+
         return df_Result
 
     def SelectSamples(self, TimeStamp="xxxx_xxxx_xxxxxx"):
         # 挑选需求参数
         Platform_QC = "QC"
         Platform_MTK = "MTK"
-        NumSet = 3
+        NumSet = 2
         Path_toSave = os.path.join(self.Dir_CSV, f"Selection_Result_{TimeStamp}.csv")
 
         # 创建结果df
@@ -731,24 +800,67 @@ class GoldenReportGenerator:
         self.DF_Result.iloc[:, 0] = range(1, len(self.DF_Result) + 1)
         df_Result = self.DF_Result
         
-        # 获取各类型GS的Dist数据
-        # To be dev..
-        df_Dist_WB_QC, [str_RG, str_BG, str_Dist] = self._Calc_WB_QC()
-        df_Dist_LSC_QC, str_TotalDist = self._Calc_LSC_QC()
-        df_Dist_SFR, [str_Dist, str_0FMin, str_03FMin, str_05FMin, str_08FMin] = self._Calc_SFR()
-        df_Dist_OB, [str_OB_Dist] = self._Calc_OB()
-        df_Dist_AEC, [str_AEC_Dist] = self._Calc_AEC()
-        df_Dist_LSC_MTK, [str_GS, str_RGMax, str_RGMin, str_BGMax, str_BGMin] = self._Calc_LSC_MTK()
+        # 获取各类型测试数据的Dist数据
+        df_Dist_SFR, [str_SFRDis, str_Dist_SFR, str_0FMin, str_03FMin, str_05FMin, str_08FMin] = self._Calc_SFR()
+        df_Dist_OB, [str_Dist_OB] = self._Calc_OB()
+        df_Dist_AE, [str_AEC_Dist] = self._Calc_AEC()
+
+        df_Dist_WB_QC, [str_RG_QC, str_BG_QC, str_Dist_WB_QC] = self._Calc_WB_QC()
+        df_Dist_LSC_QC, str_Dist_LSC_QC = self._Calc_LSC_QC()
+        df_Total_QC = pd.concat([
+            df_Result[[self.ID_0, self.ID_1]], 
+            df_Dist_WB_QC[[str_Dist_WB_QC]], 
+            df_Dist_LSC_QC[[str_Dist_LSC_QC]], 
+            df_Dist_OB[[str_Dist_OB]], 
+            df_Dist_SFR[[str_SFRDis]]
+            ], axis=1)
+        
+        df_Dist_WB_MTK, [str_RG_MTK, str_BG_MTK, str_Dist_WB_MTK] = self._Calc_WB_MTK()
+        df_Dist_LSC_MTK, [str_Dist_LSC_MTK, str_RGMax, str_RGMin, str_BGMax, str_BGMin] = self._Calc_LSC_MTK()
+        df_Total_MTK = pd.concat([
+            df_Result[[self.ID_0, self.ID_1]], 
+            df_Dist_WB_MTK[[str_Dist_WB_MTK]], 
+            df_Dist_LSC_MTK[[str_Dist_LSC_MTK]], 
+            df_Dist_OB[[str_Dist_OB]], 
+            df_Dist_SFR[[str_SFRDis]]
+            ], axis=1)
 
         # 按顺序进行Sample挑选
-        # 挑选WB Samples(Qualcomm)
-        df_Result = self._Select_WB_QC(df_Result=df_Result, Platform=Platform_QC, NumSet=NumSet, List_NumSamples=[14,5,1,1,1,1])
+        # # 挑选Total Samples(Qualcomm)
+        # df_Result = self._Select_Total(df_Result=df_Result, df_Dist=df_Total_QC, 
+        #                                List_Header=[str_Dist_WB_QC, str_Dist_LSC_QC, str_Dist_OB, str_SFRDis], 
+        #                                List_Percentiles=[0.1, 0.35, 0.5, 0.6], 
+        #                                Platform=Platform_QC)
+        # 挑选Total Samples(MTK)
+        df_Result = self._Select_Total(df_Result=df_Result, df_Dist=df_Total_MTK, 
+                                       List_Header=[str_Dist_WB_MTK, str_Dist_LSC_MTK, str_Dist_OB, str_SFRDis], 
+                                       List_Percentiles=[0.1, 0.35, 0.55, 0.6], 
+                                       Platform=Platform_MTK)
+        
+        # # 挑选WB Samples(Qualcomm)
+        # df_Result = self._Select_WB_QC(df_Result=df_Result, df_Calc=df_Dist_WB_QC)
         # 挑选WB Samples(MTK)
-        df_Result = self._Select_WB_MTK(df_Result=df_Result, Platform=Platform_MTK, NumSet=NumSet, List_NumSamples=[12,3,1,1,1,1])
-        # 挑选LSC Samples(Qualcomm)
-        df_Result = self._Select_LSC_QC(df_Result=df_Result, Platform=Platform_QC, NumSet=NumSet, List_NumSamples=[6, 3])
-        # 挑选SFR Samples
-        df_Result = self._Select_SFR(df_Result=df_Result, Platform=Platform_QC, NumSet=NumSet, List_NumSamples=[4, 1])
+        df_Result = self._Select_WB_MTK(df_Result=df_Result, df_Calc=df_Dist_WB_MTK)
+        
+        # # 挑选LSC Samples(Qualcomm)
+        # df_Result = self._Select_LSC_QC(df_Result=df_Result, df_Calc=df_Dist_LSC_QC)
+        # 挑选LSC Samples(MTK)
+        df_Result = self._Select_LSC_MTK(df_Result=df_Result, df_Calc=df_Dist_LSC_MTK)
+        
+        # # 挑选SFR Samples(Qualcomm)
+        # df_Result = self._Select_SFR(df_Result=df_Result, df_Calc=df_Dist_SFR, Platform=Platform_QC)
+        # 挑选SFR Samples(MTK)
+        df_Result = self._Select_SFR(df_Result=df_Result, df_Calc=df_Dist_SFR, Platform=Platform_MTK)
+        
+        # # 挑选OB Samples(Qualcomm)
+        # df_Result = self._Select_OB(df_Result=df_Result, df_Calc=df_Dist_OB, Platform=Platform_QC)
+        # 挑选OB Samples(MTK)
+        df_Result = self._Select_OB(df_Result=df_Result, df_Calc=df_Dist_OB, Platform=Platform_MTK)
+        
+        # # 挑选AE Samples(Qualcomm)
+        # df_Result = self._Select_AE(df_Result=df_Result, df_Calc=df_Dist_AE, Platform=Platform_QC)
+        # 挑选AE Samples(MTK)
+        df_Result = self._Select_AE(df_Result=df_Result, df_Calc=df_Dist_AE, Platform=Platform_MTK)
 
         # 保存筛选结果
         df_Result.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
