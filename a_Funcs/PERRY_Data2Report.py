@@ -231,6 +231,10 @@ class GoldenReportGenerator:
         self.Dict_SheetDF = self.LoadCSVData()
         self.DF_Result = pd.DataFrame({"No.": [], self.ID_0: [], self.ID_1: [], "Platform": None, "SetNo.": [], "Mark": None})
         self.num_Set = num_Set
+        # 创建文件输出路径
+        self.Dir_Save = rf"{Dir_CSV}\Golden_Selection"
+        if not os.path.exists(self.Dir_Save):
+            os.makedirs(self.Dir_Save)
     
     def _delete_rows(self, save_path, List_SheetName, keep_rows=20):
         """
@@ -410,7 +414,7 @@ class GoldenReportGenerator:
             List_ROI_BG25 = [f"Block_BG_{i}" for i in ROI_25Blocks]
             df_Tmp = self.Dict_SheetDF["QC_LSC_R"][[self.ID_0, self.ID_1]]
             df_Tmp.loc[:, [*List_ROI_Y4, *List_ROI_RG25, *List_ROI_BG25]] = np.c_[np_Y_Dist[:, 0:5], np_RG_Dist[:, 0:25], np_BG_Dist[:, 0:25]]
-            Path_toSave = os.path.join(self.Dir_CSV, "_Check_LSC_Dist_QC.csv")
+            Path_toSave = os.path.join(self.Dir_Save, "Check_LSC_Dist_QC.csv")
             df_Tmp.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
 
         return df_Calc, "Total_Dis"
@@ -460,7 +464,7 @@ class GoldenReportGenerator:
         if sw_Check:
             df_Tmp = self.Dict_SheetDF["SFR"][[self.ID_0, self.ID_1]]
             df_Tmp.loc[:, ["SFR_DIS", "0.8F Corner Vari_MAX"]] = np_SFR_Dist
-            Path_toSave = os.path.join(self.Dir_CSV, "_Check_SFR.csv")
+            Path_toSave = os.path.join(self.Dir_Save, "Check_SFR.csv")
             df_Tmp.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
             print(np_SFR[:, :2].shape)
             print(np_SFR[:, 2:10].shape)
@@ -539,7 +543,7 @@ class GoldenReportGenerator:
         if sw_Check:
             df_Tmp = self.Dict_SheetDF[str_SheetHeader][[self.ID_0, self.ID_1]]
             df_Tmp.loc[:, List_DataHeader] = np_LSC_MTK
-            Path_toSave = os.path.join(self.Dir_CSV, "_Check_LSC_MTK.csv")
+            Path_toSave = os.path.join(self.Dir_Save, "Check_LSC_MTK.csv")
             df_Tmp.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
 
         return df_Calc, List_DistHeader
@@ -567,8 +571,8 @@ class GoldenReportGenerator:
         # 创建ID到索引的映射
         id_to_index = {id_val: idx for idx, id_val in enumerate(df_Result[id_column])}
         
-        # 基于df数据排序
-        tmp_sorted = df_Tmp.sort_values(by=data_column, ascending=SortMin2Max)
+        # 基于df数据排序(相同数据则按ID升序排列)
+        tmp_sorted = df_Tmp.sort_values(by=[data_column, id_column], axis=0, ascending=[SortMin2Max, True])
         
         # 遍历并标注
         selected_count = 0
@@ -792,7 +796,7 @@ class GoldenReportGenerator:
         Platform_QC = "QC"
         Platform_MTK = "MTK"
         NumSet = 2
-        Path_toSave = os.path.join(self.Dir_CSV, f"Selection_Result_{TimeStamp}.csv")
+        Path_toSave = os.path.join(self.Dir_Save, f"0_Selection_Result_{TimeStamp}")
 
         # 创建结果df
         Dict_SheetDF = self.Dict_SheetDF
@@ -863,14 +867,17 @@ class GoldenReportGenerator:
         df_Result = self._Select_AE(df_Result=df_Result, df_Calc=df_Dist_AE, Platform=Platform_MTK)
 
         # 保存筛选结果
-        df_Result.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
-        print("SelectSample~")
+        df_Result.to_csv(rf"{Path_toSave}.csv", index=False, encoding=self.EncodingFormat)
+        # 创建一个 ExcelWriter 对象，指定输出文件和引擎
+        with pd.ExcelWriter(rf"{Path_toSave}.xlsx", engine='openpyxl') as writer:
+            # 保存筛选结果
+            df_Result.to_excel(writer, sheet_name="Summary", index=False)
 
     def ProcessXLSX(self, PN_Client, PN_AAC):
         logger = self.logger
         SheetNames = self.SheetNames
         ReportName = f"{PN_Client}_{PN_AAC}_Golden挑选报告_Vx.xlsx"
-        Path_SaveReport = os.path.join(self.Dir_CSV, ReportName)
+        Path_SaveReport = os.path.join(self.Dir_Save, ReportName)
 
         # logger.info("Delete template data..")
         # self._delete_rows(save_path=Path_SaveReport, List_SheetName=SheetNames.keys(), keep_rows=22)

@@ -1,7 +1,7 @@
 """
 @PERRY
 Bulid: 2024.09
-Update: 2025.12.12
+Update: 2025.12.16
 Version: Ver 1.9.4
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
@@ -16,6 +16,7 @@ import glob
 import configparser
 import json
 import pandas as pd
+import numpy as np
 import openpyxl
 
 from a_Funcs import PERRY_Func as gpkf
@@ -249,6 +250,10 @@ def CollectCSV_task():
     # 输出交集ID至CSV文件
     ser_Filter.to_csv(rf"{Dir_S2_Filtered}\{Str_FN_Filter}.csv", index=False, encoding=EncodingFormat)
     logger.info(f"> CSV saved: {Str_FN_Filter}.csv")
+
+    # 首行插入空行用于筛选规格信息
+    empty_row = pd.DataFrame({col: [np.nan] for col in ser_Filter.columns})
+    ser_Filter = pd.concat([empty_row, ser_Filter], ignore_index=True)
 
     # 基于交集ID依次针文件中的数据进行筛选
     for i, df in enumerate(List_DF):
