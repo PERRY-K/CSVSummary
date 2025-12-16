@@ -296,7 +296,11 @@ def MergeData(Path_ExcelFiles=[],
     else:
         df_All = df_Data
 
-    logger.info(f">>>> {len(df_Data)} pieces of data are saved.")
+    # 统计pass和fail数据条数
+    cnt_Pass = (df_Data[str_Result] == 'pass').sum()
+    cnt_Fail = (df_Data[str_Result] == 'fail').sum()
+
+    logger.info(f">>>> {len(df_Data)} pieces of data({cnt_Pass} pass + {cnt_Fail} fail) are saved.")
     logger.info("Data merging and processing is complete!!")
     
     return True, df_All

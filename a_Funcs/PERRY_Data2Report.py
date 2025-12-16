@@ -403,8 +403,8 @@ class GoldenReportGenerator:
         np_Total_Dist = np.linalg.norm(np.c_[np_Y_Dist[:, [4]], np_RG_Dist[:, [24]], np_BG_Dist[:, [24]]], axis=1, keepdims=True)
 
         # 创建df变量存储Dist计算结果并返回
-        df_Calc = self.Dict_SheetDF["QC_LSC_R"][[self.ID_0, self.ID_1]]
-        df_Calc.loc[:, "Total_Dis"] = np_Total_Dist[:, :]
+        df_Calc = self.Dict_SheetDF["QC_LSC_R"][[self.ID_0, self.ID_1]].copy()
+        df_Calc.loc[:, "Total_Dis"] = np_Total_Dist
 
         # 导出csv文件验证功能
         sw_Check = True
@@ -777,15 +777,14 @@ class GoldenReportGenerator:
         # 3. 筛选数据
         df_Dist[f'Result_{Platform}'] = np.where(condition, 'OK', 'NG')
         df_Dist = pd.concat([df_Dist, df_Result[str_Dist]])
-        df_ToSelect = df_Dist[condition]
 
         # 挑选Total Golden Sample
         if Platform == "QC":
-            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Dist[condition][[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Dist.loc[condition, [self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
                                         SortMin2Max=True, num_samples=num_QC, 
                                         Platform=Platform, Mark="Total_GS")
         elif Platform == "MTK":
-            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Dist[condition][[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Dist.loc[condition, [self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
                                         SortMin2Max=True, num_samples=num_MTK, 
                                         Platform=Platform, Mark="Total_GS")
 
