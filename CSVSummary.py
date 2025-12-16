@@ -88,7 +88,7 @@ class CSVSummaryGUI:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("测试项CSV文件汇总工具 V2.1.1")
+        self.root.title("测试项CSV文件汇总工具 V2.1.2")
         self.root.geometry(f"{self.Geometry_Width}x{self.Geometry_Heigh}")
 
         # 设置程序Logo
@@ -339,7 +339,7 @@ class CSVSummaryGUI:
             width=80, 
             height=30,
             font=("Consolas", 10),
-            bg='#f5f5f5'
+            bg='#FFFFFF'
         )
         self.log_text.pack(fill=tk.BOTH, expand=True)
         self.log_text.config(state=tk.DISABLED)

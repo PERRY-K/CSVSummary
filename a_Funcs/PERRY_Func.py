@@ -309,8 +309,10 @@ Update: 2025.01.02
 Description: 基于ID列对若干个df变量取交集
 Warning: 请勿使用Merge 在数据量较大时可能崩溃
 """
-def FilterDataID(List_DF, str_ID):
-    """基于ID列对若干个df变量取交集"""
+def FilterDataID(List_DF, str_ID="Camera ID", str_ID_sensor="Fuse ID"):
+    """
+    基于ID列对若干个df变量取交集(注意对返回值新增空行筛选Spec信息)。
+    """
 
     # -------> 检查List是否为空
     if not List_DF:
@@ -323,7 +325,12 @@ def FilterDataID(List_DF, str_ID):
         
     # -------> 如果list中仅有1个df元素
     if len(List_DF) == 1:
-        return List_DF[0][[str_ID]]
+        df_ID = List_DF[0][[str_ID, str_ID_sensor]]
+        # 删除空值行 > 首列插入编号列
+        df_ID.dropna(axis=0, how='all', inplace=True)
+        df_ID.insert(0, 'No.', range(1, len(df_ID) + 1))
+        
+        return df_ID
     
     # 针对列表中的其他 DataFrame 依次循环取交集合并
     df_ID = List_DF[0][[str_ID]]
@@ -339,11 +346,10 @@ def FilterDataID(List_DF, str_ID):
     # 将结果转换为 DataFrame
     df_ID = pd.DataFrame({str_ID: ordered_common_ids})
 
-    # 删除空值行
+    # 删除空值行 > 增加Fuse ID列 > 首列插入编号列
     df_ID.dropna(axis=0, how='all', inplace=True)
-    # 创建一个空行 列名与原DF一致 并与其拼接
-    empty_row = pd.DataFrame({col: [np.nan] for col in df_ID.columns})
-    df_ID = pd.concat([empty_row, df_ID], ignore_index=True)
+    df_ID = df_ID.merge(List_DF[0][[str_ID, str_ID_sensor]], on=str_ID, how='left')
+    df_ID.insert(0, 'No.', range(1, len(df_ID) + 1))
 
     return df_ID
 #======================================================================# << Function end
@@ -465,13 +471,16 @@ def SummaryCSV(Dir_CSVFolder, Path_Output,
                 sheet_name = re.sub(r'_[0-9]{8}_[0-9]{6}$', '', sheet_name)
                 # 将df数据写入XLSX文件中的工作表
                 logger.info(f"> Write excel sheet: {sheet_name}")
-                row1_no_dash = ~df.iloc[0].astype(str).str.contains('-', na=False).any()
-                row2_no_dash = ~df.iloc[1].astype(str).str.contains('-', na=False).any()
-                if (df.iloc[2].isna().all() or df.shape[1] <= 2) and row1_no_dash and row2_no_dash:
+                Cond_1 = df.shape[1] <= 2 # 没有第3列
+                Cond_2 = ~df.iloc[:3, :3].isna().all().all() # 前3行的前3列不全为空
+                row1_no_dash = ~df.iloc[0].astype(str).str.strip().eq('-').any()
+                row2_no_dash = ~df.iloc[1].astype(str).str.strip().eq('-').any()
+                if (Cond_1 or Cond_2) and row1_no_dash and row2_no_dash:
                     df.to_excel(writer, sheet_name=sheet_name, index=False)
                 elif df.shape[1] > 2:
                     # 单独处理规格数据部分并写入XLSX
-                    specs_df = df.iloc[:2].map(lambda x: x if str(x) == '-' else pd.to_numeric(x, errors='coerce'))
+                    specs_df = df.iloc[:2].map(lambda x: np.nan if str(x).strip() == '-' else (
+                        x if isinstance(x, str) else pd.to_numeric(x, errors='coerce')))
                     specs_df.to_excel(writer, sheet_name=sheet_name, startrow=0, index=False, header=True)
                     # 单独将规格单位写入XLSX
                     units = df.iloc[2:3]

@@ -1,8 +1,8 @@
 """
 @PERRY
 Bulid: 2024.09
-Update: 2025.11.18
-Version: Ver 1.9.3
+Update: 2025.12.16
+Version: Ver 1.9.4
 Description: 在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出.
 env: Python3.12.1/UTF-8/64-bit
 pip install: numpy/pandas/openpyxl/matplotlib/scipy/rich
@@ -16,10 +16,12 @@ import glob
 import configparser
 import json
 import pandas as pd
+import numpy as np
 import openpyxl
 
 from a_Funcs import PERRY_Func as gpkf
 from a_Funcs import PERRY_Data2Report as gpk_d2r
+import Mapping as gpk_map
 
 def CollectCSV_task():
     """在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出。"""
@@ -94,7 +96,8 @@ def CollectCSV_task():
         "sw_ToXLSX": conf.getboolean('Switch','Switch_ToXLSX'), 
         "sw_CalculateCPK_SaveData": conf.getboolean('Switch','Switch_CalculateCPK_SaveData'), 
         "sw_PlotNorm": conf.getboolean('Switch','Switch_PlotNormalDistribution'), 
-        "sw_DirData4CPK": conf.getint('Switch','Switch_DirDataForCPK')
+        "sw_DirData4CPK": conf.getint('Switch','Switch_DirDataForCPK'),
+        "sw_GoldenReport": conf.getboolean('Switch','Switch_GoldenReport'),
     }
     # 项目信息配置
     Dict_kwargs_ProjectInfo = {
@@ -107,6 +110,12 @@ def CollectCSV_task():
         "time": conf.get('Header','time'), 
         "result": conf.get('Header','result'), 
         "MTKLSC_Header": conf.getint('Header','MTKLSC_Header'), 
+    }
+    # Golden报告信息
+    Dict_kwargs_GoldenReport = {
+        "Report_Path": conf.get('GoldenReprotInfo','Report_Path'), 
+        "Summary_Type": conf.getint('GoldenReprotInfo','Summary_Type'), 
+        "Summary_Num": conf.getint('GoldenReprotInfo','Summary_Num'), 
     }
 
     # ====================================================================== # Setting logger.
@@ -242,6 +251,10 @@ def CollectCSV_task():
     ser_Filter.to_csv(rf"{Dir_S2_Filtered}\{Str_FN_Filter}.csv", index=False, encoding=EncodingFormat)
     logger.info(f"> CSV saved: {Str_FN_Filter}.csv")
 
+    # 首行插入空行用于筛选规格信息
+    empty_row = pd.DataFrame({col: [np.nan] for col in ser_Filter.columns})
+    ser_Filter = pd.concat([empty_row, ser_Filter], ignore_index=True)
+
     # 基于交集ID依次针文件中的数据进行筛选
     for i, df in enumerate(List_DF):
         df = df[df[Dict_kwargs_setting["str_ID"]].isin(ser_Filter[Dict_kwargs_setting["str_ID"]])]
@@ -368,6 +381,17 @@ def CollectCSV_task():
                             logger=logger)
 
         logger.info(f"> XLSX saved: {Dir_TempPath}\n")
+
+    # ====================================================================== # Calculate CPK and output.
+    if Dict_kwargs_switch["sw_GoldenReport"]:
+        logger.info("="*num_SplitLine + " Processing Golden Report..")
+        Path_GRTemplate = r"D:\CCM-00-R094-A9 Golden挑选报告_Vx.xlsx"
+        GoldenReport = gpk_d2r.GoldenReportGenerator(Dir_CSV=Dir_S2_Filtered, Path_GRTemplate=Path_GRTemplate, 
+                                                     MAP_SheetName=gpk_map.MAP_SheetName, 
+                                                     num_Set=2, 
+                                                     logger=logger)
+        GoldenReport.ProcessXLSX(PN_Client=Dict_kwargs_ProjectInfo["PN_Client"], PN_AAC=ProjectName)
+        GoldenReport.SelectSamples(TimeStamp=curTime)
 
     # ====================================================================== # Configurations.
     logger.info("="*num_SplitLine + " Configurations.")

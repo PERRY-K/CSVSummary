@@ -1,7 +1,12 @@
 import os
 import re
 import logging
+from pathlib import Path
+from typing import Dict, Optional
+import itertools
+
 import pandas as pd
+import numpy as np
 import openpyxl
 import openpyxl.styles
 from openpyxl import load_workbook, Workbook
@@ -199,5 +204,684 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
     # 保存XLSX文件
     workbook.save(Path_CPKFile)
     logger.info(f"> Successfully wrote {len(List_CSV)} sheets to the file: {os.path.basename(Path_CPKFile)}")
+
+#======================================================================# << Function end
+#======================================================================# >> Function begin
+"""
+@PERRY
+Bulid: 2025.12.08
+Update: 2025.12.08
+"""
+class GoldenReportGenerator:
+    """
+    Description: 将测试数据写入Golden挑选报告模板同步调整报告公式与格式等内容
+    """
+
+    def __init__(self, Dir_CSV, Path_GRTemplate, MAP_SheetName, num_Set=1, EncodingFormat="GB2312", logger=logging.getLogger(__name__)):
+        logger.info("Goden Report Generator is initializing..")
+        # 初始化所需相关参数
+        self.ID_0 = "Camera ID"
+        self.ID_1 = "Fuse ID"
+        self.Dir_CSV = Dir_CSV
+        self.Path_XLSXTemplate = Path_GRTemplate
+        self.SheetNames = MAP_SheetName
+        self.EncodingFormat = EncodingFormat
+        self.logger = logger
+        # 初始化数据变量
+        self.Dict_SheetDF = self.LoadCSVData()
+        self.DF_Result = pd.DataFrame({"No.": [], self.ID_0: [], self.ID_1: [], "Platform": None, "SetNo.": [], "Mark": None})
+        self.num_Set = num_Set
+        # 创建文件输出路径
+        self.Dir_Save = rf"{Dir_CSV}\Golden_Selection"
+        if not os.path.exists(self.Dir_Save):
+            os.makedirs(self.Dir_Save)
+    
+    def _delete_rows(self, save_path, List_SheetName, keep_rows=20):
+        """
+        删除指定sheet中指定行及其之后的所有行内容
+        """
+        try:
+            # 加载工作簿
+            workbook = load_workbook(self.Path_XLSXTemplate)
+            
+            # 获取指定的sheet
+            for sheet_name in List_SheetName:
+                sheet = workbook[sheet_name]
+
+                # 获取最大行数
+                max_row = sheet.max_row
+                
+                if keep_rows < max_row:
+                    # 删除keep_rows之后的所有行
+                    sheet.delete_rows(keep_rows + 1, max_row - keep_rows)
+                    print(f"已删除 {sheet_name} 的第 {keep_rows + 1} 到 {max_row} 行")
+                    print(f"保留了 {keep_rows} 行，删除了 {max_row - keep_rows} 行")
+                else:
+                    print(f"保留行数 {keep_rows} 大于等于当前行数 {max_row}，无需删除")
+                    
+            # 保存到新文件
+            workbook.save(save_path)
+            print(f"文件已保存到: {save_path}")
+            return True
+            
+        except Exception as e:
+            print(f"操作失败：{str(e)}")
+            return False
+
+    def _find_unique_csv_files(self) -> Dict[str, str]:
+        """
+        根据字典中的非空值查找唯一的CSV文件
+        """
+        target_dir = Path(self.Dir_CSV)
+        
+        # 获取所有CSV文件
+        csv_files = [f.name for f in target_dir.glob("*.csv") if f.is_file()]
+        
+        result = {}
+        
+        for key, value in self.SheetNames.items():
+            if not value:
+                continue
+                
+            search_term = str(value).strip()
+            matches = [f for f in csv_files if search_term in f]
+            
+            if not matches:
+                raise FileNotFoundError(f"未找到包含 '{search_term}' 的文件")
+            if len(matches) > 1:
+                raise ValueError(f"找到多个包含 '{search_term}' 的文件: {matches}")
+                
+            result[key] = matches[0]
+        
+        return result
+    
+    def LoadCSVData(self) -> Dict[str, pd.DataFrame]:
+        """
+        读取CSV文件数据
+        """
+        # 1. 首先查找CSV文件
+        csv_files = self._find_unique_csv_files()
+        
+        # 2. 读取并处理每个CSV文件
+        df_dict = {}
+        for key, filename in csv_files.items():
+            file_path = os.path.join(self.Dir_CSV, filename)
+            
+            try:
+                # 读取CSV文件->删除规格行和空列->存放字典中
+                raw_df = pd.read_csv(file_path, sep=',', encoding=self.EncodingFormat)
+                raw_df.drop(index=[0, 1, 2], inplace=True) if raw_df.iloc[0:3, 0:2].isna().all().all() else raw_df
+                raw_df.dropna(axis=1, how="all", inplace=True)
+                raw_df.reset_index(drop=True, inplace=True)
+                df_dict[key] = raw_df
+                self.logger.info(f"* Loaded: {key} (Size: {len(raw_df)}) <- '{filename}'")
+            except Exception as e:
+                raise RuntimeError(f"处理文件 '{filename}' 时出错: {str(e)}")
+        
+        return df_dict
+
+    def _Calc_WB_QC(self):
+        """
+        读取Qualcomm MTK数据到二维numpy数组中计算，最终返回Dist结果。
+        """
+        # 处理表头(原始数据 or Distance)
+        List_DistHeader = ["RG", "BG", "AWB_Dist"]
+
+        str_SheetHeader = "QC_WB_Golden"
+        List_DataHeader = ["OTP_RG", "OTP_BG"]
+
+        # 读取原始数据到numpy数组进行计算
+        np_OTP = self.Dict_SheetDF[str_SheetHeader].loc[:, List_DataHeader].values
+        np_Gain = (np_OTP-0.5)/1024 # RG, BG
+        np_Gain_Diff = np.mean(np_Gain, axis=0, keepdims=True) - np_Gain # 中心化: RG-meanRG, BG-meanBG
+        np_Dist = np.c_[np_Gain, np.linalg.norm(np_Gain_Diff, axis=1, keepdims=True)] # 计算样本到数据中心点的欧氏距离：Dist.
+        
+        # 创建df变量存储Dist计算结果并返回
+        df_Calc = self.Dict_SheetDF[str_SheetHeader][[self.ID_0, self.ID_1]]
+        df_Calc.loc[:, List_DistHeader] = np_Dist
+        
+        return df_Calc, List_DistHeader
+
+    def _Calc_WB_MTK(self):
+        """
+        读取WB MTK数据到二维numpy数组中计算，最终返回Dist结果。
+        """
+        # 处理表头(原始数据 or Distance)
+        List_DistHeader = ["5100K_R/G", "5100K_B/G", "5100K_Dist"]
+
+        str_SheetHeader = "MTK_WB_Golden"
+        List_DataHeader = ["OTP_R", "OTP_Gr", "OTP_Gb", "OTP_B"]
+
+        # 读取原始数据到numpy数组进行计算
+        np_OTP = self.Dict_SheetDF[str_SheetHeader].loc[:, List_DataHeader].values
+        np_Gain = np.c_[np_OTP[:, [0]] / np.mean(np_OTP[:, 1:3], axis=1, keepdims=True), 
+                        np_OTP[:, [3]] / np.mean(np_OTP[:, 1:3], axis=1, keepdims=True)] # RG, BG
+        np_Gain_Diff = 1 - np_Gain / np.mean(np_Gain, axis=0, keepdims=True) # 中心化: 1-RG/meanRG, 1-BG/meanBG
+        np_Dist = np.c_[np_Gain, np.linalg.norm(np_Gain_Diff, axis=1, keepdims=True)] # 计算样本到数据中心点的欧氏距离：Dist.
+        
+        # 创建df变量存储Dist计算结果并返回
+        df_Calc = self.Dict_SheetDF[str_SheetHeader][[self.ID_0, self.ID_1]]
+        df_Calc.loc[:, List_DistHeader] = np_Dist
+        
+        return df_Calc, List_DistHeader
+
+    def _Calc_LSC_QC(self):
+        """
+        读取Qualcomm LSC数据到二维numpy数组中计算，最终返回Dist结果。
+        """
+        # 参数设置
+        coef = [0.299, 0.587, 0.114]
+        ROI_25Blocks = [1, 5, 9, 13, 17, 52, 56, 60, 64, 68, 103, 107, 111, 115, 119, 154, 158, 162, 166, 170, 205, 209, 213, 217, 221]
+        idx_5 = [0, 4, 12, 20, 24]
+        
+        # 处理表头(原始数据 or Distance)
+        List_Block_R = [f"BlockR[{i}]" for i in ROI_25Blocks]
+        List_Block_Gr = [f"BlockGr[{i}]" for i in ROI_25Blocks]
+        List_Block_Gb = [f"BlockGb[{i}]" for i in ROI_25Blocks]
+        List_Block_B = [f"BlockB[{i}]" for i in ROI_25Blocks]
+
+        # 读取原始数据到numpy数组进行计算
+        np_R = self.Dict_SheetDF["QC_LSC_R"].loc[:, List_Block_R].values
+        np_Gr = self.Dict_SheetDF["QC_LSC_Gr"].loc[:, List_Block_Gr].values
+        np_Gb = self.Dict_SheetDF["QC_LSC_Gb"].loc[:, List_Block_Gb].values
+        np_B = self.Dict_SheetDF["QC_LSC_B"].loc[:, List_Block_B].values
+
+        # 计算Y Shading Dist.
+        np_G = (np_Gr+np_Gb)/2
+        np_Y = coef[0]*np_R[:, idx_5] + coef[1]*np_G[:, idx_5] + coef[2]*np_B[:, idx_5]
+        np_Y_Dist = np_Y[:, [0, 1, 3, 4]] / np_Y[:, [2]]
+        np_Y_Dist = np_Y_Dist - np.mean(np_Y_Dist, axis=0)
+        np_Y_Dist = np.c_[np_Y_Dist, np.linalg.norm(np_Y_Dist, axis=1, keepdims=True)]
+        # 计算Color Shading Dist.
+        np_RG_Dist = np_R/np_G
+        np_RG_Dist = np_RG_Dist - np.mean(np_RG_Dist, axis=0)
+        np_RG_Dist = np.c_[np_RG_Dist, np.linalg.norm(np_RG_Dist, axis=1, keepdims=True)]
+        np_BG_Dist = np_B/np_G
+        np_BG_Dist = np_BG_Dist - np.mean(np_BG_Dist, axis=0)
+        np_BG_Dist = np.c_[np_BG_Dist, np.linalg.norm(np_BG_Dist, axis=1, keepdims=True)]
+        # 计算Total Shading Dist.
+        np_Total_Dist = np.linalg.norm(np.c_[np_Y_Dist[:, [4]], np_RG_Dist[:, [24]], np_BG_Dist[:, [24]]], axis=1, keepdims=True)
+
+        # 创建df变量存储Dist计算结果并返回
+        df_Calc = self.Dict_SheetDF["QC_LSC_R"][[self.ID_0, self.ID_1]]
+        df_Calc.loc[:, "Total_Dis"] = np_Total_Dist[:, :]
+
+        # 导出csv文件验证功能
+        sw_Check = True
+        if sw_Check:
+            List_ROI_Y4 = [f"Y{i+1}/Y13" for i in [0, 4, 12, 20, 24]]
+            List_ROI_RG25 = [f"Block_RG_{i}" for i in ROI_25Blocks]
+            List_ROI_BG25 = [f"Block_BG_{i}" for i in ROI_25Blocks]
+            df_Tmp = self.Dict_SheetDF["QC_LSC_R"][[self.ID_0, self.ID_1]]
+            df_Tmp.loc[:, [*List_ROI_Y4, *List_ROI_RG25, *List_ROI_BG25]] = np.c_[np_Y_Dist[:, 0:5], np_RG_Dist[:, 0:25], np_BG_Dist[:, 0:25]]
+            Path_toSave = os.path.join(self.Dir_Save, "Check_LSC_Dist_QC.csv")
+            df_Tmp.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
+
+        return df_Calc, "Total_Dis"
+
+    def _Calc_SFR(self):
+        """
+        读取SFR数据到二维numpy数组中计算，最终返回Dist结果。
+        """
+        # 处理表头(原始数据 or Distance)
+        List_DistHeader = ["SFR_DIS", "0.8F Corner Vari_MAX", "0F_Min", "0.3F_Min", "0.5F_Min", "0.8F_Min"]
+
+        List_Field = ["F0.3", "F0.5", "F0.7"]
+        List_Angle = ["RB36", "LB144", "LT216", "RT324"]
+        List_HV = ["H", "V"]
+        List_DataHeader = ["F0.0_Center0_H", "F0.0_Center0_V"]
+        List_DataHeader.extend([f"{a}_{b}_{c}" for a, b, c in itertools.product(List_Field, List_Angle, List_HV)])
+
+        # 读取原始数据到numpy数组进行计算
+        np_SFR = self.Dict_SheetDF["SFR"].loc[:, List_DataHeader].values
+        np_SFR_Diff = np.sqrt(np.square(np_SFR - np.mean(np_SFR, axis=0, keepdims=True)))
+        np_Delta_Dist = np.c_[np.mean(np_SFR_Diff[:, :2], axis=1, keepdims=True), 
+                              np.mean(np_SFR_Diff[:, 18:26], axis=1, keepdims=True)]
+        np_Delta_Dist = np.c_[np_Delta_Dist, 3*np_Delta_Dist[:, [0]]+2*np_Delta_Dist[:, [1]]]
+
+        np_Corner_Vari = np.c_[1 - np.min(np_SFR[:, [18, 20, 22, 24]], axis=1)/np.max(np_SFR[:, [18, 20, 22, 24]], axis=1),
+                               1 - np.min(np_SFR[:, [19, 21, 23, 25]], axis=1)/np.max(np_SFR[:, [19, 21, 23, 25]], axis=1),]
+        np_Corner_Vari = np.c_[np_Corner_Vari, np.max(np_Corner_Vari[:, :2], axis=1)]
+        
+        # 处理挑选SFR Golden所需的Dist数据
+        np_SFR_Dist = np.c_[np_Delta_Dist[:, [2]], np_Corner_Vari[:, [2]]]
+        n_select = int(np.ceil(len(np_SFR_Dist) * 0.9)) # 前90%的数据量
+        top_indices = np.argsort(-np_SFR_Dist[:, 0])[:n_select] # 第1列从大到小前90%的索引
+        np_SFR_Dist[top_indices, 1] += 5 # 第2列对应索引的元素自加
+        
+        # 计算SFR Limit挑选所需数据
+        np_Min4 = np.c_[np.min(np_SFR[:, :2], axis=1, keepdims=True), 
+                        np.min(np_SFR[:, 2:10], axis=1, keepdims=True), 
+                        np.min(np_SFR[:, 10:18], axis=1, keepdims=True), 
+                        np.min(np_SFR[:, 18:26], axis=1, keepdims=True), ]
+        
+        # 创建df变量存储Dist计算结果并返回
+        df_Calc = self.Dict_SheetDF["SFR"][[self.ID_0, self.ID_1]]
+        df_Calc.loc[:, List_DistHeader] = np.c_[np_SFR_Dist, np_Min4]
+        
+        # 验证计算过程
+        sw_Check = True
+        if sw_Check:
+            df_Tmp = self.Dict_SheetDF["SFR"][[self.ID_0, self.ID_1]]
+            df_Tmp.loc[:, ["SFR_DIS", "0.8F Corner Vari_MAX"]] = np_SFR_Dist
+            Path_toSave = os.path.join(self.Dir_Save, "Check_SFR.csv")
+            df_Tmp.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
+            print(np_SFR[:, :2].shape)
+            print(np_SFR[:, 2:10].shape)
+            print(np_SFR[:, 10:18].shape)
+            print(np_SFR[:, 18:26].shape)
+
+        return df_Calc, List_DistHeader
+
+    def _Calc_OB(self):
+        """
+        读取OB数据到二维numpy数组中计算，最终返回Dist结果。
+        """
+        # 处理表头(原始数据 or Distance)
+        List_DistHeader = ["OB_Dis"]
+
+        str_SheetHeader = "Black Level"
+        List_DataHeader = ["ob_R", "ob_Gr", "ob_Gb", "ob_B"]
+
+        # 读取原始数据到numpy数组进行计算
+        np_OB = self.Dict_SheetDF[str_SheetHeader].loc[:, List_DataHeader].values
+        np_OB_Delta = np.sqrt(np.square(np_OB - np.mean(np_OB, axis=0, keepdims=True)))
+        np_Dist = np.sum(np_OB_Delta, axis=1, keepdims=True)
+
+        # 创建df变量存储Dist计算结果并返回
+        df_Calc = self.Dict_SheetDF[str_SheetHeader][[self.ID_0, self.ID_1]]
+        df_Calc.loc[:, List_DistHeader] = np_Dist
+        
+        return df_Calc, List_DistHeader
+
+    def _Calc_AEC(self):
+        """
+        读取AEC数据到二维numpy数组中计算，最终返回Dist结果。
+        """
+        # 处理表头(原始数据 or Distance)
+        List_DistHeader = ["AEC_Dist"]
+
+        str_SheetHeader = "AEC"
+        List_DataHeader = ["Exposure"]
+
+        # 读取原始数据到numpy数组进行计算
+        np_AEC = self.Dict_SheetDF[str_SheetHeader].loc[:, List_DataHeader].values
+        np_AEC *= 1000
+        np_Dist = np.sqrt(np.square(np_AEC - np.mean(np_AEC, axis=0, keepdims=True)))
+
+        # 创建df变量存储Dist计算结果并返回
+        df_Calc = self.Dict_SheetDF[str_SheetHeader][[self.ID_0, self.ID_1]]
+        df_Calc.loc[:, List_DistHeader] = np_Dist
+        
+        return df_Calc, List_DistHeader
+
+    def _Calc_LSC_MTK(self):
+        """
+        读取MTK LSC数据到二维numpy数组中计算，最终返回Dist结果。
+        """
+        # 处理表头(原始数据 or Distance)
+        List_DistHeader = ["Golden", "RG_Max", "RG_Min", "BG_Max", "BG_Min"]
+
+        str_SheetHeader = "MTK_LSC_Raw_data"
+        List_DataHeader = [f"{a}_{b}" for a, b in itertools.product(["RG", "BG"], list(range(1, 14)))]
+
+        # 读取原始数据到numpy数组进行计算
+        np_LSC_MTK = self.Dict_SheetDF[str_SheetHeader].loc[:, List_DataHeader].values
+        np_LSC_MTK_Golden = np.abs(np_LSC_MTK - np.mean(np_LSC_MTK, axis=0, keepdims=True))
+        np_Dist = np.c_[np.sum(np_LSC_MTK_Golden, axis=1, keepdims=True),
+                        np.max(np_LSC_MTK[:, 0:13], axis=1, keepdims=True),
+                        np.min(np_LSC_MTK[:, 0:13], axis=1, keepdims=True),
+                        np.max(np_LSC_MTK[:, 13:26], axis=1, keepdims=True),
+                        np.min(np_LSC_MTK[:, 13:26], axis=1, keepdims=True)]
+
+        # 创建df变量存储Dist计算结果并返回
+        df_Calc = self.Dict_SheetDF[str_SheetHeader][[self.ID_0, self.ID_1]]
+        df_Calc.loc[:, List_DistHeader] = np_Dist
+
+        # 验证计算过程
+        sw_Check = True
+        if sw_Check:
+            df_Tmp = self.Dict_SheetDF[str_SheetHeader][[self.ID_0, self.ID_1]]
+            df_Tmp.loc[:, List_DataHeader] = np_LSC_MTK
+            Path_toSave = os.path.join(self.Dir_Save, "Check_LSC_MTK.csv")
+            df_Tmp.to_csv(Path_toSave, index=False, encoding=self.EncodingFormat)
+
+        return df_Calc, List_DistHeader
+
+    def _SelectByData(self, df_Result, df_Tmp, id_column, data_column, 
+                      SortMin2Max=True, num_samples=14, Platform='QC', Mark='WB_GS'):
+        """
+        根据测试数据、排序方式、挑选数量、挑选套数进行Sample挑选并返回各类标识。
+        """
+        # 确保df_Result有需要的列
+        required_columns = [id_column, 'Platform', 'SetNo.', 'Mark']
+        for col in required_columns:
+            if col not in df_Result.columns:
+                raise ValueError(f"df_Result必须包含'{col}'列")
+        
+        # 确保df_Tmp有ID列
+        if id_column not in df_Tmp.columns:
+            raise ValueError(f"df_Tmp必须包含'{id_column}'列")
+        
+        # 确保df_Tmp数据量满足挑选需求
+        if self.num_Set * num_samples > len(df_Tmp):
+            self.logger.info(f"样品数量少于<{Mark}>挑选需求!!")
+            raise ValueError(f"样品数量少于<{Mark}>挑选需求!!")
+        
+        # 创建ID到索引的映射
+        id_to_index = {id_val: idx for idx, id_val in enumerate(df_Result[id_column])}
+        
+        # 基于df数据排序(相同数据则按ID升序排列)
+        tmp_sorted = df_Tmp.sort_values(by=[data_column, id_column], axis=0, ascending=[SortMin2Max, True])
+        
+        # 遍历并标注
+        selected_count = 0
+        
+        for _, row in tmp_sorted.iterrows():
+            sample_id = row[id_column]
+            
+            if sample_id in id_to_index:
+                result_idx = id_to_index[sample_id]
+                
+                # 检查Mark是否为空
+                current_mark = df_Result.at[result_idx, 'Mark']
+                if pd.isna(current_mark) or str(current_mark).strip() == '':
+                    # 标注这个样本
+                    SetNo = selected_count//num_samples+1
+                    df_Result.at[result_idx, 'Platform'] = Platform
+                    df_Result.at[result_idx, 'SetNo.'] = SetNo
+                    df_Result.at[result_idx, 'Mark'] = f"{Platform}_{SetNo}_{Mark}"
+                    selected_count += 1
+
+                    if selected_count >= num_samples*self.num_Set:
+                        break
+        
+        return df_Result
+
+    def _Select_WB_QC(self, df_Result, df_Calc):
+        # 参数设置信息
+        Platform_QC = "QC"
+
+        # WB Sample挑选任务信息
+        List_Headers = ["AWB_Dist", "AWB_Dist", "RG", "RG", "BG", "BG"]
+        List_Orders =  [True, False, False, True, False, True]
+        List_NumSelect = [14, 5, 1, 1, 1, 1]
+        List_Marks = ["WB_GS", "WB_Limit", "WB_RG_Max", "WB_RG_Min", "WB_BG_Max", "WB_BG_Min"]
+        
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform_QC, num_samples=num_select, Mark=mark)
+        
+        self.logger.info("> WB Qulacomm golden and limit sample selected.")
+
+        return df_Result
+
+    def _Select_WB_MTK(self, df_Result, df_Calc):
+        # 参数设置信息
+        Platform_MTK = "MTK"
+
+        # WB Sample挑选任务信息
+        List_Headers = ["5100K_Dist", "5100K_Dist", "5100K_R/G", "5100K_R/G", "5100K_B/G", "5100K_B/G"]
+        List_Orders =  [True, False, False, True, False, True]
+        List_NumSelect = [12, 3, 1, 1, 1, 1]
+        List_Marks = ["WB_GS", "WB_Limit", "WB_RG_Max", "WB_RG_Min", "WB_BG_Max", "WB_BG_Min"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform_MTK, num_samples=num_select, Mark=mark)
+        
+        self.logger.info("> WB MTK golden and limit sample selected.")
+
+        return df_Result
+
+    def _Select_LSC_QC(self, df_Result, df_Calc):
+        # 参数设置信息
+        Platform_QC = "QC"
+
+        # LSC Sample挑选任务信息
+        List_Headers = ["Total_Dis", "Total_Dis"]
+        List_Orders =  [True, False]
+        List_NumSelect = [6, 3]
+        List_Marks = ["Shading_GS", "Shading_Limit"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform_QC, num_samples=num_select, Mark=mark)
+        
+        self.logger.info("> Shading golden and limit sample selected.(Qualcomm)")
+
+        return df_Result
+
+    def _Select_LSC_MTK(self, df_Result, df_Calc):
+        # 参数设置信息
+        Platform_MTK = "MTK"
+
+        # LSC Sample挑选任务信息
+        List_Headers = ["Golden", "RG_Max", "RG_Min", "BG_Max", "BG_Min"]
+        List_Orders =  [True, False, True, False, True]
+        List_NumSelect = [7, 3, 2, 3, 2]
+        List_Marks = ["Shading_GS", "Shading_RG_Max", "Shading_RG_Min", "Shading_BG_Max", "Shading_BG_Min"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform_MTK, num_samples=num_select, Mark=mark)
+        
+        self.logger.info("> Shading golden and limit sample selected.(MTK)")
+
+        return df_Result
+
+    def _Select_SFR(self, df_Result, df_Calc, Platform="QC"):
+        # 参数设置信息
+
+        # SFR Sample挑选任务信息
+        List_Headers = ["0.8F Corner Vari_MAX", "0F_Min", "0.3F_Min", "0.5F_Min", "0.8F_Min"]
+        List_Orders =  [True, True, True, True, True]
+        List_NumSelect = [4, 1, 1, 1, 1]
+        List_Marks = ["SFR_GS", "SFR_0.0F_Min", "SFR_0.3F_Min", "SFR_0.5F_Min", "SFR_0.8F_Min"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform, num_samples=num_select, Mark=mark)
+        self.logger.info("> SFR golden and limit sample selected.(Qualcomm)")
+
+        return df_Result
+
+    def _Select_OB(self, df_Result, df_Calc, Platform="QC"):
+
+        # OB Sample挑选任务信息
+        List_Headers = ["OB_Dis"]
+        List_Orders =  [True]
+        List_NumSelect = [3]
+        List_Marks = ["OB_GS"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform, num_samples=num_select, Mark=mark)
+        self.logger.info(f"> OB golden selected. ({Platform})")
+
+        return df_Result
+
+    def _Select_AE(self, df_Result, df_Calc, Platform="QC"):
+
+        # AEC Sample挑选任务信息
+        List_Headers = ["AEC_Dist"]
+        List_Orders =  [True]
+        List_NumSelect = [2]
+        List_Marks = ["AE_GS"]
+
+        # Call Function >> 挑选Samples
+        for i, (str_col, order, num_select, mark) in enumerate(zip(List_Headers, List_Orders, List_NumSelect, List_Marks)):
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Calc[[self.ID_0, str_col]], 
+                                           SortMin2Max=order, 
+                                           id_column=self.ID_0, data_column=str_col, 
+                                           Platform=Platform, num_samples=num_select, Mark=mark)
+        self.logger.info(f"> AE golden selected. ({Platform})")
+
+        return df_Result
+    
+    def _Select_Total(self, df_Result, df_Dist, List_Header=[], List_Percentiles=[0.1, 0.35, 0.5, 0.6], Platform="QC"):
+
+        # 参数设置
+        num_QC, num_MTK = [6, 4]
+        str_Dist = "No."
+
+        # 基于4个测试项数据Dist筛选Samples
+        Dict_Percentiles = dict(zip(List_Header, List_Percentiles))
+
+        # 1. 计算每列的PERCENTILE.EXC（排除0%和100%）
+        thresholds = {}
+        for col, q in Dict_Percentiles.items():
+            if q <= 0 or q >= 1:
+                raise ValueError(f"百分位数必须在0和1之间（不含），当前{col}列的{q}无效")
+            
+            # 模拟Excel的PERCENTILE.EXC
+            sorted_vals = df_Dist[col].sort_values().values
+            n = len(sorted_vals)
+            position = (n + 1) * q
+            
+            if position.is_integer():
+                idx = int(position) - 1
+                thresholds[col] = sorted_vals[idx]
+            else:
+                k = int(np.floor(position)) - 1
+                d = position - np.floor(position)
+                thresholds[col] = sorted_vals[k] + d * (sorted_vals[k+1] - sorted_vals[k])
+        
+        self.logger.info("各列筛选阈值:")
+        for col, threshold in thresholds.items():
+            self.logger.info(f"  {col}: {threshold:.4f} (PERCENTILE.EXC {Dict_Percentiles[col]*100}%)")
+        
+        # 2. 创建筛选条件（所有条件必须同时满足）
+        condition = pd.Series([True] * len(df_Dist), index=df_Dist.index)
+        for col, threshold in thresholds.items():
+            condition = condition & (df_Dist[col] < threshold)
+
+        # 3. 筛选数据
+        df_Dist[f'Result_{Platform}'] = np.where(condition, 'OK', 'NG')
+        df_Dist = pd.concat([df_Dist, df_Result[str_Dist]])
+        df_ToSelect = df_Dist[condition]
+
+        # 挑选Total Golden Sample
+        if Platform == "QC":
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Dist[condition][[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
+                                        SortMin2Max=True, num_samples=num_QC, 
+                                        Platform=Platform, Mark="Total_GS")
+        elif Platform == "MTK":
+            df_Result = self._SelectByData(df_Result=df_Result, df_Tmp=df_Dist[condition][[self.ID_0, str_Dist]], id_column=self.ID_0, data_column=str_Dist, 
+                                        SortMin2Max=True, num_samples=num_MTK, 
+                                        Platform=Platform, Mark="Total_GS")
+
+        return df_Result
+
+    def SelectSamples(self, TimeStamp="xxxx_xxxx_xxxxxx"):
+        # 挑选需求参数
+        Platform_QC = "QC"
+        Platform_MTK = "MTK"
+        NumSet = 2
+        Path_toSave = os.path.join(self.Dir_Save, f"0_Selection_Result_{TimeStamp}")
+
+        # 创建结果df
+        Dict_SheetDF = self.Dict_SheetDF
+        self.DF_Result[[self.ID_0, self.ID_1]] = next(iter(Dict_SheetDF.values()))[[self.ID_0, self.ID_1]]
+        self.DF_Result.iloc[:, 0] = range(1, len(self.DF_Result) + 1)
+        df_Result = self.DF_Result
+        
+        # 获取各类型测试数据的Dist数据
+        df_Dist_SFR, [str_SFRDis, str_Dist_SFR, str_0FMin, str_03FMin, str_05FMin, str_08FMin] = self._Calc_SFR()
+        df_Dist_OB, [str_Dist_OB] = self._Calc_OB()
+        df_Dist_AE, [str_AEC_Dist] = self._Calc_AEC()
+
+        df_Dist_WB_QC, [str_RG_QC, str_BG_QC, str_Dist_WB_QC] = self._Calc_WB_QC()
+        df_Dist_LSC_QC, str_Dist_LSC_QC = self._Calc_LSC_QC()
+        df_Total_QC = pd.concat([
+            df_Result[[self.ID_0, self.ID_1]], 
+            df_Dist_WB_QC[[str_Dist_WB_QC]], 
+            df_Dist_LSC_QC[[str_Dist_LSC_QC]], 
+            df_Dist_OB[[str_Dist_OB]], 
+            df_Dist_SFR[[str_SFRDis]]
+            ], axis=1)
+        
+        df_Dist_WB_MTK, [str_RG_MTK, str_BG_MTK, str_Dist_WB_MTK] = self._Calc_WB_MTK()
+        df_Dist_LSC_MTK, [str_Dist_LSC_MTK, str_RGMax, str_RGMin, str_BGMax, str_BGMin] = self._Calc_LSC_MTK()
+        df_Total_MTK = pd.concat([
+            df_Result[[self.ID_0, self.ID_1]], 
+            df_Dist_WB_MTK[[str_Dist_WB_MTK]], 
+            df_Dist_LSC_MTK[[str_Dist_LSC_MTK]], 
+            df_Dist_OB[[str_Dist_OB]], 
+            df_Dist_SFR[[str_SFRDis]]
+            ], axis=1)
+
+        # 按顺序进行Sample挑选
+        # # 挑选Total Samples(Qualcomm)
+        # df_Result = self._Select_Total(df_Result=df_Result, df_Dist=df_Total_QC, 
+        #                                List_Header=[str_Dist_WB_QC, str_Dist_LSC_QC, str_Dist_OB, str_SFRDis], 
+        #                                List_Percentiles=[0.1, 0.35, 0.5, 0.6], 
+        #                                Platform=Platform_QC)
+        # 挑选Total Samples(MTK)
+        df_Result = self._Select_Total(df_Result=df_Result, df_Dist=df_Total_MTK, 
+                                       List_Header=[str_Dist_WB_MTK, str_Dist_LSC_MTK, str_Dist_OB, str_SFRDis], 
+                                       List_Percentiles=[0.1, 0.35, 0.55, 0.6], 
+                                       Platform=Platform_MTK)
+        
+        # # 挑选WB Samples(Qualcomm)
+        # df_Result = self._Select_WB_QC(df_Result=df_Result, df_Calc=df_Dist_WB_QC)
+        # 挑选WB Samples(MTK)
+        df_Result = self._Select_WB_MTK(df_Result=df_Result, df_Calc=df_Dist_WB_MTK)
+        
+        # # 挑选LSC Samples(Qualcomm)
+        # df_Result = self._Select_LSC_QC(df_Result=df_Result, df_Calc=df_Dist_LSC_QC)
+        # 挑选LSC Samples(MTK)
+        df_Result = self._Select_LSC_MTK(df_Result=df_Result, df_Calc=df_Dist_LSC_MTK)
+        
+        # # 挑选SFR Samples(Qualcomm)
+        # df_Result = self._Select_SFR(df_Result=df_Result, df_Calc=df_Dist_SFR, Platform=Platform_QC)
+        # 挑选SFR Samples(MTK)
+        df_Result = self._Select_SFR(df_Result=df_Result, df_Calc=df_Dist_SFR, Platform=Platform_MTK)
+        
+        # # 挑选OB Samples(Qualcomm)
+        # df_Result = self._Select_OB(df_Result=df_Result, df_Calc=df_Dist_OB, Platform=Platform_QC)
+        # 挑选OB Samples(MTK)
+        df_Result = self._Select_OB(df_Result=df_Result, df_Calc=df_Dist_OB, Platform=Platform_MTK)
+        
+        # # 挑选AE Samples(Qualcomm)
+        # df_Result = self._Select_AE(df_Result=df_Result, df_Calc=df_Dist_AE, Platform=Platform_QC)
+        # 挑选AE Samples(MTK)
+        df_Result = self._Select_AE(df_Result=df_Result, df_Calc=df_Dist_AE, Platform=Platform_MTK)
+
+        # 保存筛选结果
+        df_Result.to_csv(rf"{Path_toSave}.csv", index=False, encoding=self.EncodingFormat)
+        # 创建一个 ExcelWriter 对象，指定输出文件和引擎
+        with pd.ExcelWriter(rf"{Path_toSave}.xlsx", engine='openpyxl') as writer:
+            # 保存筛选结果
+            df_Result.to_excel(writer, sheet_name="Summary", index=False)
+
+    def ProcessXLSX(self, PN_Client, PN_AAC):
+        logger = self.logger
+        SheetNames = self.SheetNames
+        ReportName = f"{PN_Client}_{PN_AAC}_Golden挑选报告_Vx.xlsx"
+        Path_SaveReport = os.path.join(self.Dir_Save, ReportName)
+
+        # logger.info("Delete template data..")
+        # self._delete_rows(save_path=Path_SaveReport, List_SheetName=SheetNames.keys(), keep_rows=22)
+        # with pd.ExcelWriter(Path_SaveReport, engine='openpyxl') as writer:
+            # print("Test OK~")
 
 #======================================================================# << Function end
