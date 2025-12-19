@@ -477,18 +477,22 @@ def SummaryCSV(Dir_CSVFolder, Path_Output,
                 logger.info(f"> Write excel sheet: {sheet_name}")
                 Cond_1 = df.shape[1] <= 2 # 没有第3列
                 Cond_2 = ~df.iloc[:3, :3].isna().all().all() # 前3行的前3列不全为空
-                row1_no_dash = ~df.iloc[0].astype(str).str.strip().eq('-').any()
-                row2_no_dash = ~df.iloc[1].astype(str).str.strip().eq('-').any()
-                if (Cond_1 or Cond_2) and row1_no_dash and row2_no_dash:
+                if Cond_1 or Cond_2:
                     df.to_excel(writer, sheet_name=sheet_name, index=False)
                 elif df.shape[1] > 2:
                     # 单独处理规格数据部分并写入XLSX
-                    specs_df = df.iloc[:2].map(lambda x: np.nan if str(x).strip() == '-' else (
-                        x if isinstance(x, str) else pd.to_numeric(x, errors='coerce')))
+                    specs_df = df.iloc[:2].map(lambda x: np.nan if str(x).strip() == '-' else x)
+                    for col in specs_df.select_dtypes(include='object').columns:
+                        # 如果转换后至少有一个非 NaN 值，说明这一列是“数字型字符串”
+                        temp = pd.to_numeric(specs_df[col], errors='coerce')
+                        if not temp.isna().all():
+                            specs_df[col] = temp.astype('float64')
                     specs_df.to_excel(writer, sheet_name=sheet_name, startrow=0, index=False, header=True)
+
                     # 单独将规格单位写入XLSX
                     units = df.iloc[2:3]
                     units.to_excel(writer, sheet_name=sheet_name, startrow=3, index=False, header=False)
+
                     # 单独处理数据部分并写入XLSX
                     data_df = df.iloc[3:].copy()
                     sub_df = df.iloc[3:, 2:].copy()

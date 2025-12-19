@@ -21,7 +21,7 @@ import openpyxl
 
 from a_Funcs import PERRY_Func as gpkf
 from a_Funcs import PERRY_Data2Report as gpk_d2r
-import Mapping as gpk_map
+# import Mapping as gpk_map
 
 def CollectCSV_task():
     """在指定目录下搜索符合命名匹配规则的CSV数据文件进行数据的合并、筛选、计算CPK与结果输出。"""
@@ -59,6 +59,7 @@ def CollectCSV_task():
     with open(Path_JSON, 'r') as file:
         data = json.load(file)
     List_FileName = data['FileName_TestItem']
+    Dict_SheetName = data['SheetName_GoldenReport']
 
     # 实例化ConfigParser对象
     conf = configparser.ConfigParser(inline_comment_prefixes=(';', '#'))
@@ -118,6 +119,15 @@ def CollectCSV_task():
         "Summary_Num": conf.getint('GoldenReprotInfo','Summary_Num'), 
     }
 
+    #### Check Settings 
+    if Dict_kwargs_switch["sw_GoldenReport"]:
+
+        # 检查并抛出异常
+        if not all(value in List_FileName for value in Dict_SheetName.values() if value != ''):
+            missing_values = [value for value in Dict_SheetName.values() 
+                            if value != '' and value not in List_FileName]
+            raise ValueError(f"PERRY Warning: GS数据{missing_values}未进行汇总，请Check JSON配置文件！")
+
     # ====================================================================== # Setting logger.
 
     # 检查程序本次运行的数据输出路径是否存在 否则创建
@@ -148,7 +158,6 @@ def CollectCSV_task():
     for DataFile in List_FileName:
         logger.debug(f"Data filename = \"{DataFile}\"")
     logger.debug(f"Number of target filename = {len(List_FileName)}")
-
 
     # ====================================================================== # Collect and merge.
     # 将MTKLSC数据的TXT文件格式转换为CSV格式
@@ -387,7 +396,7 @@ def CollectCSV_task():
         logger.info("="*num_SplitLine + " Processing Golden Report..")
         Path_GRTemplate = r"D:\CCM-00-R094-A9 Golden挑选报告_Vx.xlsx"
         GoldenReport = gpk_d2r.GoldenReportGenerator(Dir_CSV=Dir_S2_Filtered, Path_GRTemplate=Path_GRTemplate, 
-                                                     MAP_SheetName=gpk_map.MAP_SheetName, 
+                                                     MAP_SheetName=Dict_SheetName, 
                                                      num_Set=2, 
                                                      logger=logger)
         GoldenReport.ProcessXLSX(PN_Client=Dict_kwargs_ProjectInfo["PN_Client"], PN_AAC=ProjectName)

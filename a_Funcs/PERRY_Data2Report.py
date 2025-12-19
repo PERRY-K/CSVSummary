@@ -590,7 +590,7 @@ class GoldenReportGenerator:
                     SetNo = selected_count//num_samples+1
                     df_Result.at[result_idx, 'Platform'] = Platform
                     df_Result.at[result_idx, 'SetNo.'] = SetNo
-                    df_Result.at[result_idx, 'Mark'] = f"{Platform}_{SetNo}_{Mark}"
+                    df_Result.at[result_idx, 'Mark'] = f"{Platform}{SetNo}_{Mark}"
                     selected_count += 1
 
                     if selected_count >= num_samples*self.num_Set:
