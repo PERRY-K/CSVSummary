@@ -10,6 +10,7 @@ import numpy as np
 import openpyxl
 import openpyxl.styles
 from openpyxl.utils.dataframe import dataframe_to_rows
+import xlwings as xw
 
 #======================================================================# >> Function begin
 """
@@ -247,27 +248,55 @@ class GoldenReportGenerator:
         """
         删除指定sheet中指定行及其之后的所有行内容
         """
-        try:
-            # 加载工作簿
-            self.logger.info("Loading XLSX..")
-            # 获取指定的sheet
-            for sheet_name, value in self.SheetNames.items():
-                sheet = self.WB[sheet_name]
-                max_row = sheet.max_row
-                if value == "":
-                    # sheet无数据则删除
-                    self.WB.remove(sheet)
-                    self.logger.info(f"Delete sheet <{sheet_name}>")
-                elif keep_rows < max_row:
-                        # 删除keep_rows之后的所有行
-                        sheet.delete_rows(keep_rows + 1, max_row - keep_rows)
+        WorkBook = self.WB
+        MaxRow = 99999
 
-            self.logger.info("Delete done.")
-            return True
-            
-        except Exception as e:
-            print(f"操作失败：{str(e)}")
-            return False
+        # 处理Total Golden
+        WorkBook["Total Golden"].delete_rows(keep_rows + 1, MaxRow - keep_rows)
+        WorkBook["Total Golden"].sheet_properties.tabColor = '00ffff'
+
+        # 若Sheet无数据则删除，否则清空大部分单元格内容
+        for sheet_name, value in self.SheetNames.items():
+            sheet = WorkBook[sheet_name]
+            if value == "":
+                # sheet无数据则删除
+                WorkBook.remove(sheet)
+                self.logger.info(f"Delete sheet <{sheet_name}>")
+            elif keep_rows < MaxRow:
+                    # 删除keep_rows之后的所有行
+                    sheet.delete_rows(keep_rows + 1, MaxRow - keep_rows)
+                    sheet.sheet_properties.tabColor = '00ffff'
+
+        # 当Qualcomm LSC数据为空时删除相关Sheet
+        keys_to_check = ["QC_LSC_R", "QC_LSC_Gr", "QC_LSC_Gb", "QC_LSC_B"]
+        sheets_to_delete = ["QC_Shading data diff", "QC_Shading data_total", "QC_Y", "QC_RG", "QC_BG", "QC_G=(Gr+Gb)×0.5"]
+        if any(self.SheetNames[key] == "" for key in keys_to_check):
+            # 删除4通道数据sheet
+            for Sheet2Del in keys_to_check:
+                if self.SheetNames[Sheet2Del] != "":
+                    WorkBook.remove(WorkBook[Sheet2Del])
+                    self.logger.info(f"Delete sheet <{Sheet2Del}>")
+            # 删除中间计算sheet
+            for Sheet2Del in sheets_to_delete:
+                WorkBook.remove(WorkBook[Sheet2Del])
+                self.logger.info(f"Delete sheet <{Sheet2Del}>")
+        elif keep_rows < MaxRow:
+            for Sheet2Del in sheets_to_delete:
+                WorkBook[Sheet2Del].delete_rows(keep_rows + 1, MaxRow - keep_rows)
+                WorkBook[Sheet2Del].sheet_properties.tabColor = 'ffff00'
+        # 当MTK LSC数据为空时删除相关Sheet
+        sheets_to_delete = ["MTK_LSC_Tmp", "MTK_LSC_Golden", "MTK_LSC_Corner"]
+        if self.SheetNames["MTK_LSC_Raw_data"] == "":
+            for Sheet2Del in sheets_to_delete:
+                WorkBook.remove(WorkBook[Sheet2Del])
+                self.logger.info(f"Delete sheet <{Sheet2Del}>")
+        elif keep_rows < MaxRow:
+            for Sheet2Del in sheets_to_delete:
+                WorkBook[Sheet2Del].delete_rows(keep_rows + 1, MaxRow - keep_rows)
+                WorkBook[Sheet2Del].sheet_properties.tabColor = 'ffff00'
+
+        self.logger.info("Delete done.")
+        return True
 
     def _find_unique_csv_files(self) -> Dict[str, str]:
         """
@@ -426,7 +455,7 @@ class GoldenReportGenerator:
         # 处理表头(原始数据 or Distance)
         List_DistHeader = ["SFR_DIS", "0.8F Corner Vari_MAX", "0F_Min", "0.3F_Min", "0.5F_Min", "0.8F_Min"]
 
-        List_Field = ["F0.3", "F0.5", "F0.7"]
+        List_Field = ["F0.3", "F0.5", "F0.7"] if "F0.7_RB36_H" in self.Dict_SheetDF["SFR"].columns else [["F0.3", "F0.5", "F0.8"]]
         List_Angle = ["RB36", "LB144", "LT216", "RT324"]
         List_HV = ["H", "V"]
         List_DataHeader = ["F0.0_Center0_H", "F0.0_Center0_V"]
@@ -791,6 +820,7 @@ class GoldenReportGenerator:
         return df_Result
 
     def SelectSamples(self, TimeStamp="xxxx_xxxx_xxxxxx"):
+        Map_SheetData = self.SheetNames
         # 挑选需求参数
         Platform_QC = "QC"
         Platform_MTK = "MTK"
@@ -804,66 +834,84 @@ class GoldenReportGenerator:
         df_Result = self.DF_Result
         
         # 获取各类型测试数据的Dist数据
-        df_Dist_SFR, [str_SFRDis, str_Dist_SFR, str_0FMin, str_03FMin, str_05FMin, str_08FMin] = self._Calc_SFR()
-        df_Dist_OB, [str_Dist_OB] = self._Calc_OB()
-        df_Dist_AE, [str_AEC_Dist] = self._Calc_AEC()
+        if Map_SheetData["SFR"] != "":
+            df_Dist_SFR, [str_SFRDis, str_Dist_SFR, str_0FMin, str_03FMin, str_05FMin, str_08FMin] = self._Calc_SFR()
+        if Map_SheetData["Black Level"] != "":
+            df_Dist_OB, [str_Dist_OB] = self._Calc_OB()
+        if Map_SheetData["AEC"] != "":
+            df_Dist_AE, [str_AEC_Dist] = self._Calc_AEC()
 
-        df_Dist_WB_QC, [str_RG_QC, str_BG_QC, str_Dist_WB_QC] = self._Calc_WB_QC()
-        df_Dist_LSC_QC, str_Dist_LSC_QC = self._Calc_LSC_QC()
-        df_Total_QC = pd.concat([
-            df_Result[[self.ID_0, self.ID_1]], 
-            df_Dist_WB_QC[[str_Dist_WB_QC]], 
-            df_Dist_LSC_QC[[str_Dist_LSC_QC]], 
-            df_Dist_OB[[str_Dist_OB]], 
-            df_Dist_SFR[[str_SFRDis]]
-            ], axis=1)
+        if Map_SheetData["QC_WB_Golden"] != "":
+            df_Dist_WB_QC, [str_RG_QC, str_BG_QC, str_Dist_WB_QC] = self._Calc_WB_QC()
+        keys_to_check = ["QC_LSC_R", "QC_LSC_Gr", "QC_LSC_Gb", "QC_LSC_B"]
+        if all(Map_SheetData[key] != "" for key in keys_to_check):
+            df_Dist_LSC_QC, str_Dist_LSC_QC = self._Calc_LSC_QC()
         
-        df_Dist_WB_MTK, [str_RG_MTK, str_BG_MTK, str_Dist_WB_MTK] = self._Calc_WB_MTK()
-        df_Dist_LSC_MTK, [str_Dist_LSC_MTK, str_RGMax, str_RGMin, str_BGMax, str_BGMin] = self._Calc_LSC_MTK()
-        df_Total_MTK = pd.concat([
-            df_Result[[self.ID_0, self.ID_1]], 
-            df_Dist_WB_MTK[[str_Dist_WB_MTK]], 
-            df_Dist_LSC_MTK[[str_Dist_LSC_MTK]], 
-            df_Dist_OB[[str_Dist_OB]], 
-            df_Dist_SFR[[str_SFRDis]]
-            ], axis=1)
+        if Map_SheetData["MTK_WB_Golden"] != "":
+            df_Dist_WB_MTK, [str_RG_MTK, str_BG_MTK, str_Dist_WB_MTK] = self._Calc_WB_MTK()
+        if Map_SheetData["MTK_LSC_Raw_data"] != "":
+            df_Dist_LSC_MTK, [str_Dist_LSC_MTK, str_RGMax, str_RGMin, str_BGMax, str_BGMin] = self._Calc_LSC_MTK()
 
         # 按顺序进行Sample挑选
-        # # 挑选Total Samples(Qualcomm)
-        # df_Result = self._Select_Total(df_Result=df_Result, df_Dist=df_Total_QC, 
-        #                                List_Header=[str_Dist_WB_QC, str_Dist_LSC_QC, str_Dist_OB, str_SFRDis], 
-        #                                List_Percentiles=[0.1, 0.35, 0.5, 0.6], 
-        #                                Platform=Platform_QC)
+        #  挑选Total Samples(Qualcomm)
+        # keys_to_check = ["QC_WB_Golden", "QC_LSC_R", "QC_LSC_Gr", "QC_LSC_Gb", "QC_LSC_B", "MTK_LSC_Raw_data", "SFR", "Black Level"]
+        # if all(Map_SheetData[key] != "" for key in keys_to_check):
+        #     df_Total_QC = pd.concat([
+        #         df_Result[[self.ID_0, self.ID_1]], 
+        #         df_Dist_WB_QC[[str_Dist_WB_QC]], 
+        #         df_Dist_LSC_QC[[str_Dist_LSC_QC]], 
+        #         df_Dist_OB[[str_Dist_OB]], 
+        #         df_Dist_SFR[[str_SFRDis]]
+        #         ], axis=1)
+        #     df_Result = self._Select_Total(df_Result=df_Result, df_Dist=df_Total_QC, 
+        #                                 List_Header=[str_Dist_WB_QC, str_Dist_LSC_QC, str_Dist_OB, str_SFRDis], 
+        #                                 List_Percentiles=[0.1, 0.35, 0.5, 0.6], 
+        #                                 Platform=Platform_QC)
         # 挑选Total Samples(MTK)
-        df_Result = self._Select_Total(df_Result=df_Result, df_Dist=df_Total_MTK, 
-                                       List_Header=[str_Dist_WB_MTK, str_Dist_LSC_MTK, str_Dist_OB, str_SFRDis], 
-                                       List_Percentiles=[0.1, 0.35, 0.55, 0.6], 
-                                       Platform=Platform_MTK)
+        keys_to_check = ["MTK_WB_Golden", "MTK_LSC_Raw_data", "SFR", "Black Level"]
+        if all(Map_SheetData[key] != "" for key in keys_to_check):
+            df_Total_MTK = pd.concat([
+                df_Result[[self.ID_0, self.ID_1]], 
+                df_Dist_WB_MTK[[str_Dist_WB_MTK]], 
+                df_Dist_LSC_MTK[[str_Dist_LSC_MTK]], 
+                df_Dist_OB[[str_Dist_OB]], 
+                df_Dist_SFR[[str_SFRDis]]
+                ], axis=1)
+            df_Result = self._Select_Total(df_Result=df_Result, df_Dist=df_Total_MTK, 
+                                        List_Header=[str_Dist_WB_MTK, str_Dist_LSC_MTK, str_Dist_OB, str_SFRDis], 
+                                        List_Percentiles=[0.1, 0.35, 0.55, 0.6], 
+                                        Platform=Platform_MTK)
+
         
         # # 挑选WB Samples(Qualcomm)
         # df_Result = self._Select_WB_QC(df_Result=df_Result, df_Calc=df_Dist_WB_QC)
         # 挑选WB Samples(MTK)
-        df_Result = self._Select_WB_MTK(df_Result=df_Result, df_Calc=df_Dist_WB_MTK)
+        if Map_SheetData["MTK_WB_Golden"] != "":
+            df_Result = self._Select_WB_MTK(df_Result=df_Result, df_Calc=df_Dist_WB_MTK)
         
         # # 挑选LSC Samples(Qualcomm)
         # df_Result = self._Select_LSC_QC(df_Result=df_Result, df_Calc=df_Dist_LSC_QC)
         # 挑选LSC Samples(MTK)
-        df_Result = self._Select_LSC_MTK(df_Result=df_Result, df_Calc=df_Dist_LSC_MTK)
+        if Map_SheetData["MTK_LSC_Raw_data"] != "":
+            df_Result = self._Select_LSC_MTK(df_Result=df_Result, df_Calc=df_Dist_LSC_MTK)
         
         # # 挑选SFR Samples(Qualcomm)
         # df_Result = self._Select_SFR(df_Result=df_Result, df_Calc=df_Dist_SFR, Platform=Platform_QC)
         # 挑选SFR Samples(MTK)
-        df_Result = self._Select_SFR(df_Result=df_Result, df_Calc=df_Dist_SFR, Platform=Platform_MTK)
+        if Map_SheetData["SFR"] != "":
+            df_Result = self._Select_SFR(df_Result=df_Result, df_Calc=df_Dist_SFR, Platform=Platform_MTK)
         
         # # 挑选OB Samples(Qualcomm)
         # df_Result = self._Select_OB(df_Result=df_Result, df_Calc=df_Dist_OB, Platform=Platform_QC)
         # 挑选OB Samples(MTK)
-        df_Result = self._Select_OB(df_Result=df_Result, df_Calc=df_Dist_OB, Platform=Platform_MTK)
+        if Map_SheetData["Black Level"] != "":
+            df_Result = self._Select_OB(df_Result=df_Result, df_Calc=df_Dist_OB, Platform=Platform_MTK)
         
         # # 挑选AE Samples(Qualcomm)
         # df_Result = self._Select_AE(df_Result=df_Result, df_Calc=df_Dist_AE, Platform=Platform_QC)
         # 挑选AE Samples(MTK)
-        df_Result = self._Select_AE(df_Result=df_Result, df_Calc=df_Dist_AE, Platform=Platform_MTK)
+        if Map_SheetData["AEC"] != "":
+            df_Result = self._Select_AE(df_Result=df_Result, df_Calc=df_Dist_AE, Platform=Platform_MTK)
 
         # 保存筛选结果
         df_Result.to_csv(rf"{Path_toSave}.csv", index=False, encoding=self.EncodingFormat)
@@ -875,21 +923,31 @@ class GoldenReportGenerator:
     def ProcessXLSX(self, PN_Client, PN_AAC, TimeStamp="xxxx_xxxx_xxxxxx"):
         """基于Golden报告模板写入数据..."""
         Map_Sheet = self.SheetNames
+        ID_0 = self.ID_0
+        ID_1 = self.ID_1
         # 打开XLSX文件
         self.WB = openpyxl.load_workbook(self.Path_XLSXTemplate)
 
         # 清空部分数据
         self.logger.info("Delete template data..")
         self._delete_rows(keep_rows=22)
+
+        # 删除可变光圈Summary Sheet
+        self.WB.remove(self.WB["Summary(QC-可变光圈)"])
+        self.WB.remove(self.WB["Summary(MTK-可变光圈)"])
+        
+        # 写入Total Golden基数样品ID数据
+        self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="Total Golden", start_col='M', start_row=8, sw_border=True)
+        self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="Total Golden", start_col='A', start_row=8, sw_border=True)
         
         # 写入Qualcomm WB数据
         sheet_name = "QC_WB_Golden"
-        self.logger.info(f"Writing data to sheet '{sheet_name}'..")
         if Map_Sheet[sheet_name] != "":
-            df_Temp = self.Dict_SheetDF[sheet_name][[self.ID_1, self.ID_0, "OTP_RG", "OTP_BG"]]
+            self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+            df_Temp = self.Dict_SheetDF[sheet_name][[ID_1, ID_0, "OTP_RG", "OTP_BG"]]
             df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
-            self._WriteData2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=8, sw_border=True)
-            self._WriteData2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='I', start_row=8, sw_border=True)
+            self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=8, sw_border=True)
+            self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='I', start_row=8, sw_border=True)
             # 写入公式
             self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=8, len_col=4, data_rows=len(df_Temp))
             self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=8, len_col=4, data_rows=len(df_Temp))
@@ -898,12 +956,12 @@ class GoldenReportGenerator:
         
         # 写入MTK WB数据
         sheet_name = "MTK_WB_Golden"
-        self.logger.info(f"Writing data to sheet '{sheet_name}'..")
         if Map_Sheet[sheet_name] != "":
-            df_Temp = self.Dict_SheetDF[sheet_name][[self.ID_1, self.ID_0, "OTP_R", "OTP_Gr", "OTP_Gb", "OTP_B"]]
+            self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+            df_Temp = self.Dict_SheetDF[sheet_name][[ID_1, ID_0, "OTP_R", "OTP_Gr", "OTP_Gb", "OTP_B"]]
             df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
-            self._WriteData2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=8, sw_border=True)
-            self._WriteData2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='K', start_row=8, sw_border=True)
+            self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=8, sw_border=True)
+            self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='K', start_row=8, sw_border=True)
             # 写入公式
             self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=8, len_col=6, data_rows=len(df_Temp))
             self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=8, len_col=6, data_rows=len(df_Temp))
@@ -911,26 +969,81 @@ class GoldenReportGenerator:
 
         # 写入Qualcomm LSC数据
         List_QCLSC_Channel = ["QC_LSC_R", "QC_LSC_Gr", "QC_LSC_Gb", "QC_LSC_B"]
-        List_QCLSC_Header = [
-            [self.ID_1, self.ID_0] + [f"BlockR[{i+1}]" for i in range(221)],
-            [self.ID_1, self.ID_0] + [f"BlockGr[{i+1}]" for i in range(221)],
-            [self.ID_1, self.ID_0] + [f"BlockGb[{i+1}]" for i in range(221)],
-            [self.ID_1, self.ID_0] + [f"BlockB[{i+1}]" for i in range(221)]
-        ]
-        for sheet_name, header in zip(List_QCLSC_Channel, List_QCLSC_Header):
-            self.logger.info(f"Writing data to sheet '{sheet_name}'..")
-            if Map_Sheet[sheet_name] != "":
+        if all(Map_Sheet[key] != "" for key in List_QCLSC_Channel):
+            List_QCLSC_Header = [
+                [ID_1, ID_0] + [f"BlockR[{i+1}]" for i in range(221)],
+                [ID_1, ID_0] + [f"BlockGr[{i+1}]" for i in range(221)],
+                [ID_1, ID_0] + [f"BlockGb[{i+1}]" for i in range(221)],
+                [ID_1, ID_0] + [f"BlockB[{i+1}]" for i in range(221)]
+            ]
+            # 写入挑选结果
+            self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="QC_G=(Gr+Gb)×0.5", start_col='B', start_row=3, sw_border=False)
+            self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="QC_RG", start_col='B', start_row=4, sw_border=False)
+            self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="QC_BG", start_col='B', start_row=4, sw_border=False)
+            self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="QC_Y", start_col='B', start_row=4, sw_border=False)
+            self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="QC_Shading data_total", start_col='B', start_row=10, sw_border=False)
+            self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="QC_Shading data diff", start_col='A', start_row=5, sw_border=True)
+            self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="QC_Shading data diff", start_col='BK', start_row=5, sw_border=True)
+            # 写入4通道数据
+            for sheet_name, header in zip(List_QCLSC_Channel, List_QCLSC_Header):
+                self.logger.info(f"Writing data to sheet '{sheet_name}'..")
                 df_Temp = self.Dict_SheetDF[sheet_name][header]
                 df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
-                self._WriteData2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='B', start_row=3, sw_border=False)
+                self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='B', start_row=3, sw_border=False)
 
         # 写入MTK LSC数据
         sheet_name = "MTK_LSC_Raw_data"
-        self.logger.info(f"Writing data to sheet '{sheet_name}'..")
         if Map_Sheet[sheet_name] != "":
-            df_Temp = self.Dict_SheetDF[sheet_name].drop(columns=[self.ID_1, "Test time"])
+            self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+            df_Temp = self.Dict_SheetDF[sheet_name].drop(columns=[ID_1, "Test time"])
             df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
-            self._WriteData2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=2, sw_border=False)
+            self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=2, sw_border=False)
+            self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="MTK_LSC_Golden", start_col='AE', start_row=4, sw_border=True)
+            self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="MTK_LSC_Corner", start_col='Q', start_row=4, sw_border=True)
+            self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="MTK_LSC_Corner", start_col='AG', start_row=4, sw_border=True)
+
+        # 写入SFR数据
+        sheet_name = "SFR"
+        List_Field = ["F0.3", "F0.5", "F0.7"] if "F0.7_RB36_H" in self.Dict_SheetDF["SFR"].columns else [["F0.3", "F0.5", "F0.8"]]
+        List_Angle = ["RB36", "LB144", "LT216", "RT324"]
+        List_HV = ["H", "V"]
+        List_DataHeader = [ID_1, ID_0, "F0.0_Center0_H", "F0.0_Center0_V"]
+        List_DataHeader.extend([f"{a}_{b}_{c}" for a, b, c in itertools.product(List_Field, List_Angle, List_HV)])
+        if Map_Sheet[sheet_name] != "":
+            self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+            df_Temp = self.Dict_SheetDF[sheet_name][List_DataHeader]
+            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=5, sw_border=True)
+            self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='BP', start_row=5, sw_border=True)
+            # 写入公式
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=5, len_col=26, data_rows=len(df_Temp))
+
+        # 写入OB数据
+        sheet_name = "Black Level"
+        if Map_Sheet[sheet_name] != "":
+            self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+            df_Temp = self.Dict_SheetDF[sheet_name][[ID_1, ID_0, "ob_R", "ob_Gr", "ob_Gb", "ob_B"]]
+            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='B', start_row=7, sw_border=True)
+            self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='N', start_row=7, sw_border=True)
+            # 写入公式
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="E", fma_row=2, target_row=7, len_col=4, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="E", fma_row=3, target_row=7, len_col=4, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="E", fma_row=4, target_row=7, len_col=4, data_rows=len(df_Temp))
+
+        # 写入AEC数据
+        sheet_name = "AEC"
+        if Map_Sheet[sheet_name] != "":
+            self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+            df_Temp = self.Dict_SheetDF[sheet_name][[ID_1, ID_0, "Exposure"]]
+            df_Temp.loc[:, 'Exposure'] = df_Temp['Exposure'] / 1000
+            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=7, sw_border=True)
+            self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='F', start_row=7, sw_border=True)
+            # 写入公式
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=7, len_col=1, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=7, len_col=1, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="D", fma_row=4, target_row=7, len_col=1, data_rows=len(df_Temp))
 
         # 保存XLSX文件
         ReportName = f"{PN_Client}_{PN_AAC}_Golden挑选报告_Vx_{TimeStamp}"
@@ -946,7 +1059,7 @@ class GoldenReportGenerator:
             result = result * 26 + (ord(char) - ord('A') + 1)
         return result
     
-    def _WriteData2Sheet(self, df, sheet_name, start_col='A', start_row=8, sw_border=True):
+    def _Write2Sheet(self, df, sheet_name, start_col='A', start_row=8, sw_border=True):
             # 处理Sheet
             sheet = self.WB[sheet_name]
             # 将列字母转换为列号
@@ -990,4 +1103,13 @@ class GoldenReportGenerator:
 
         return True
 
+    def CopyFormula(self, Path_XLSX, visible_excel=True):
+        # 启动Excel应用
+        app = xw.App(visible=visible_excel)
+        wb = app.books.open(Path_XLSX)
+
+        # 处理
+        sheet_name = ""
+        sheet = wb.sheets[sheet_name]
+        return True
 #======================================================================# << Function end
