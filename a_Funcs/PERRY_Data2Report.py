@@ -2,14 +2,13 @@ import os
 import re
 import logging
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict
 import itertools
 
 import pandas as pd
 import numpy as np
 import openpyxl
 import openpyxl.styles
-from openpyxl import load_workbook, Workbook
 from openpyxl.utils.dataframe import dataframe_to_rows
 
 #======================================================================# >> Function begin
@@ -28,10 +27,10 @@ def AACO_CPKSheet(Path_CPKFile, List_SheetName, List_Spec, List_CSV, PN_AAC, PN_
     
     # 加载现有的Excel文件或创建新的
     try:
-        workbook = load_workbook(Path_CPKFile)
+        workbook = openpyxl.load_workbook(Path_CPKFile)
     except FileNotFoundError:
         # 如果文件不存在，创建一个新的workbook
-        workbook = Workbook()
+        workbook = openpyxl.Workbook()
         # 删除默认创建的sheet
         workbook.remove(workbook.active)
     
@@ -216,15 +215,23 @@ class GoldenReportGenerator:
     """
     Description: 将测试数据写入Golden挑选报告模板同步调整报告公式与格式等内容
     """
-
+    
     def __init__(self, Dir_CSV, Path_GRTemplate, MAP_SheetName, num_Set=1, EncodingFormat="GB2312", logger=logging.getLogger(__name__)):
         logger.info("Goden Report Generator is initializing..")
+        # 定义XLSX单元格样式
+        self.font_calibri_10 = openpyxl.styles.Font(name='Calibri', size=10)
+        self.align_center = openpyxl.styles.Alignment(horizontal='center', vertical='center')
+        self.border_thin = openpyxl.styles.Border(left=openpyxl.styles.Side(style='thin'), 
+                                                  right=openpyxl.styles.Side(style='thin'), 
+                                                  top=openpyxl.styles.Side(style='thin'), 
+                                                  bottom=openpyxl.styles.Side(style='thin'))
         # 初始化所需相关参数
         self.ID_0 = "Camera ID"
         self.ID_1 = "Fuse ID"
         self.Dir_CSV = Dir_CSV
         self.Path_XLSXTemplate = Path_GRTemplate
         self.SheetNames = MAP_SheetName
+        self.WB = None
         self.EncodingFormat = EncodingFormat
         self.logger = logger
         # 初始化数据变量
@@ -236,32 +243,26 @@ class GoldenReportGenerator:
         if not os.path.exists(self.Dir_Save):
             os.makedirs(self.Dir_Save)
     
-    def _delete_rows(self, save_path, List_SheetName, keep_rows=20):
+    def _delete_rows(self, keep_rows=20):
         """
         删除指定sheet中指定行及其之后的所有行内容
         """
         try:
             # 加载工作簿
-            workbook = load_workbook(self.Path_XLSXTemplate)
-            
+            self.logger.info("Loading XLSX..")
             # 获取指定的sheet
-            for sheet_name in List_SheetName:
-                sheet = workbook[sheet_name]
-
-                # 获取最大行数
+            for sheet_name, value in self.SheetNames.items():
+                sheet = self.WB[sheet_name]
                 max_row = sheet.max_row
-                
-                if keep_rows < max_row:
-                    # 删除keep_rows之后的所有行
-                    sheet.delete_rows(keep_rows + 1, max_row - keep_rows)
-                    print(f"已删除 {sheet_name} 的第 {keep_rows + 1} 到 {max_row} 行")
-                    print(f"保留了 {keep_rows} 行，删除了 {max_row - keep_rows} 行")
-                else:
-                    print(f"保留行数 {keep_rows} 大于等于当前行数 {max_row}，无需删除")
-                    
-            # 保存到新文件
-            workbook.save(save_path)
-            print(f"文件已保存到: {save_path}")
+                if value == "":
+                    # sheet无数据则删除
+                    self.WB.remove(sheet)
+                    self.logger.info(f"Delete sheet <{sheet_name}>")
+                elif keep_rows < max_row:
+                        # 删除keep_rows之后的所有行
+                        sheet.delete_rows(keep_rows + 1, max_row - keep_rows)
+
+            self.logger.info("Delete done.")
             return True
             
         except Exception as e:
@@ -308,10 +309,9 @@ class GoldenReportGenerator:
             file_path = os.path.join(self.Dir_CSV, filename)
             
             try:
-                # 读取CSV文件->删除规格行和空列->存放字典中
+                # 读取CSV文件->删除规格行->存放字典中
                 raw_df = pd.read_csv(file_path, sep=',', encoding=self.EncodingFormat)
                 raw_df.drop(index=[0, 1, 2], inplace=True) if raw_df.iloc[0:3, 0:2].isna().all().all() else raw_df
-                raw_df.dropna(axis=1, how="all", inplace=True)
                 raw_df.reset_index(drop=True, inplace=True)
                 df_dict[key] = raw_df
                 self.logger.info(f"* Loaded: {key} (Size: {len(raw_df)}) <- '{filename}'")
@@ -868,19 +868,126 @@ class GoldenReportGenerator:
         # 保存筛选结果
         df_Result.to_csv(rf"{Path_toSave}.csv", index=False, encoding=self.EncodingFormat)
         # 创建一个 ExcelWriter 对象，指定输出文件和引擎
-        with pd.ExcelWriter(rf"{Path_toSave}.xlsx", engine='openpyxl') as writer:
-            # 保存筛选结果
-            df_Result.to_excel(writer, sheet_name="Summary", index=False)
+        # with pd.ExcelWriter(rf"{Path_toSave}.xlsx", engine='openpyxl') as writer:
+        #     # 保存筛选结果
+        #     df_Result.to_excel(writer, sheet_name="Summary", index=False)
 
-    def ProcessXLSX(self, PN_Client, PN_AAC):
-        logger = self.logger
-        SheetNames = self.SheetNames
-        ReportName = f"{PN_Client}_{PN_AAC}_Golden挑选报告_Vx.xlsx"
-        Path_SaveReport = os.path.join(self.Dir_Save, ReportName)
+    def ProcessXLSX(self, PN_Client, PN_AAC, TimeStamp="xxxx_xxxx_xxxxxx"):
+        """基于Golden报告模板写入数据..."""
+        Map_Sheet = self.SheetNames
+        # 打开XLSX文件
+        self.WB = openpyxl.load_workbook(self.Path_XLSXTemplate)
 
-        # logger.info("Delete template data..")
-        # self._delete_rows(save_path=Path_SaveReport, List_SheetName=SheetNames.keys(), keep_rows=22)
-        # with pd.ExcelWriter(Path_SaveReport, engine='openpyxl') as writer:
-            # print("Test OK~")
+        # 清空部分数据
+        self.logger.info("Delete template data..")
+        self._delete_rows(keep_rows=22)
+        
+        # 写入Qualcomm WB数据
+        sheet_name = "QC_WB_Golden"
+        self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+        if Map_Sheet[sheet_name] != "":
+            df_Temp = self.Dict_SheetDF[sheet_name][[self.ID_1, self.ID_0, "OTP_RG", "OTP_BG"]]
+            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            self._WriteData2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=8, sw_border=True)
+            self._WriteData2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='I', start_row=8, sw_border=True)
+            # 写入公式
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=8, len_col=4, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=8, len_col=4, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="D", fma_row=4, target_row=8, len_col=4, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MEDIAN", start_col="D", fma_row=5, target_row=8, len_col=4, data_rows=len(df_Temp))
+        
+        # 写入MTK WB数据
+        sheet_name = "MTK_WB_Golden"
+        self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+        if Map_Sheet[sheet_name] != "":
+            df_Temp = self.Dict_SheetDF[sheet_name][[self.ID_1, self.ID_0, "OTP_R", "OTP_Gr", "OTP_Gb", "OTP_B"]]
+            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            self._WriteData2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=8, sw_border=True)
+            self._WriteData2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='K', start_row=8, sw_border=True)
+            # 写入公式
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=8, len_col=6, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=8, len_col=6, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="D", fma_row=4, target_row=8, len_col=6, data_rows=len(df_Temp))
+
+        # 写入Qualcomm LSC数据
+        List_QCLSC_Channel = ["QC_LSC_R", "QC_LSC_Gr", "QC_LSC_Gb", "QC_LSC_B"]
+        List_QCLSC_Header = [
+            [self.ID_1, self.ID_0] + [f"BlockR[{i+1}]" for i in range(221)],
+            [self.ID_1, self.ID_0] + [f"BlockGr[{i+1}]" for i in range(221)],
+            [self.ID_1, self.ID_0] + [f"BlockGb[{i+1}]" for i in range(221)],
+            [self.ID_1, self.ID_0] + [f"BlockB[{i+1}]" for i in range(221)]
+        ]
+        for sheet_name, header in zip(List_QCLSC_Channel, List_QCLSC_Header):
+            self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+            if Map_Sheet[sheet_name] != "":
+                df_Temp = self.Dict_SheetDF[sheet_name][header]
+                df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+                self._WriteData2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='B', start_row=3, sw_border=False)
+
+        # 写入MTK LSC数据
+        sheet_name = "MTK_LSC_Raw_data"
+        self.logger.info(f"Writing data to sheet '{sheet_name}'..")
+        if Map_Sheet[sheet_name] != "":
+            df_Temp = self.Dict_SheetDF[sheet_name].drop(columns=[self.ID_1, "Test time"])
+            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            self._WriteData2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=2, sw_border=False)
+
+        # 保存XLSX文件
+        ReportName = f"{PN_Client}_{PN_AAC}_Golden挑选报告_Vx_{TimeStamp}"
+        Path_SaveReport = os.path.join(self.Dir_Save, f"{ReportName}.xlsx")
+        self.WB.save(Path_SaveReport)
+        self.logger.info(f"Golden report saved: {Path_SaveReport}")
+
+    def Letter2Num(self, column_letter):
+        """将Excel列字母转换为列号（A=1, B=2, ...）"""
+        column_letter = column_letter.upper()
+        result = 0
+        for char in column_letter:
+            result = result * 26 + (ord(char) - ord('A') + 1)
+        return result
+    
+    def _WriteData2Sheet(self, df, sheet_name, start_col='A', start_row=8, sw_border=True):
+            # 处理Sheet
+            sheet = self.WB[sheet_name]
+            # 将列字母转换为列号
+            if isinstance(start_col, str):
+                start_col_num = self.Letter2Num(start_col)
+            else:
+                start_col_num = start_col
+
+            # 写入数据并设置单元格样式
+            if sw_border:
+                for row_idx, row_data in enumerate(df.values, start=start_row):
+                    for col_idx, value in enumerate(row_data, start=start_col_num):
+                        cell = sheet.cell(row=row_idx, column=col_idx, value=value)
+                        cell.font = self.font_calibri_10
+                        cell.border = self.border_thin
+                        cell.alignment = self.align_center
+            else:
+                for row_idx, row_data in enumerate(df.values, start=start_row):
+                    for col_idx, value in enumerate(row_data, start=start_col_num):
+                        cell = sheet.cell(row=row_idx, column=col_idx, value=value)
+                        cell.font = self.font_calibri_10
+                        cell.alignment = self.align_center
+
+            return True
+    
+    def _WriteFormula_Range(self, sheet_name, fma="=AVERAGE", start_col='D', fma_row=2, target_row=8, len_col=4, data_rows=300):
+        """写入范围单元格公式，例如average(A1:D4)、max(A1:D4).."""
+        sheet = self.WB[sheet_name]
+
+        # 将列字母转换为列号
+        if isinstance(start_col, str):
+            start_col = self.Letter2Num(start_col)
+
+        # 依次写入公式
+        for col_offset in range(len_col):
+            # 确定数据范围写入公式
+            col_letter = sheet.cell(row=1, column=start_col+col_offset).column_letter
+            data_range = f"{col_letter}{target_row}:{col_letter}{target_row + data_rows - 1}"
+            str_formula = f"{fma}({data_range})"
+            sheet.cell(row=fma_row, column=start_col+col_offset, value=str_formula)
+
+        return True
 
 #======================================================================# << Function end
