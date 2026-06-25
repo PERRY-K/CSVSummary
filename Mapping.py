@@ -35,6 +35,7 @@ KEY_NAME = {
     ("Switch", "switch_calculatecpk_savedata"): "输出CPK报告",
     ("Switch", "switch_plotnormaldistribution"): "绘制正态分布图",
     ("Switch", "switch_dirdataforcpk"): "CPK数据来源",
+    ("Switch", "switch_goldenreport"): "挑选Golden & Limit样品",
 
     ("ProjectInfo", "projectname_client"): "客户项目名称",
     ("ProjectInfo", "projectstage_client"): "客户项目阶段",

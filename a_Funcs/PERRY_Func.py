@@ -183,7 +183,7 @@ def MergeData(Path_ExcelFiles=[],
 
     # Merge the same type of data under different paths!!
     # 读取Excel文件数据并将所遍历数据追加至总数据变量中
-    missing_values = ['-nan(ind)', '=-nan(ind)', 'nan', 'NaN', 'NAN', 'NULL', 'null', '', 'None', 'none', 'NONE', 
+    missing_values = ['-nan(snan)', '-nan(ind)', '=-nan(ind)', 'nan', 'NaN', 'NAN', 'NULL', 'null', '', 'None', 'none', 'NONE', 
                       'NA', 'na', 'Na', '#N/A', '#NUM!', '#VALUE!', '#NAME?']
     try:
         df_Data = pd.read_csv(Path_ExcelFiles[0], sep=Str_Sep, na_values=missing_values, encoding=ECD)
@@ -296,7 +296,11 @@ def MergeData(Path_ExcelFiles=[],
     else:
         df_All = df_Data
 
-    logger.info(f">>>> {len(df_Data)} pieces of data are saved.")
+    # 统计pass和fail数据条数
+    cnt_Pass = (df_Data[str_Result] == 'pass').sum()
+    cnt_Fail = (df_Data[str_Result] == 'fail').sum()
+
+    logger.info(f">>>> {len(df_Data)} pieces of data({cnt_Pass} pass + {cnt_Fail} fail) are saved.")
     logger.info("Data merging and processing is complete!!")
     
     return True, df_All
@@ -473,18 +477,22 @@ def SummaryCSV(Dir_CSVFolder, Path_Output,
                 logger.info(f"> Write excel sheet: {sheet_name}")
                 Cond_1 = df.shape[1] <= 2 # 没有第3列
                 Cond_2 = ~df.iloc[:3, :3].isna().all().all() # 前3行的前3列不全为空
-                row1_no_dash = ~df.iloc[0].astype(str).str.strip().eq('-').any()
-                row2_no_dash = ~df.iloc[1].astype(str).str.strip().eq('-').any()
-                if (Cond_1 or Cond_2) and row1_no_dash and row2_no_dash:
+                if Cond_1 or Cond_2:
                     df.to_excel(writer, sheet_name=sheet_name, index=False)
                 elif df.shape[1] > 2:
                     # 单独处理规格数据部分并写入XLSX
-                    specs_df = df.iloc[:2].map(lambda x: np.nan if str(x).strip() == '-' else (
-                        x if isinstance(x, str) else pd.to_numeric(x, errors='coerce')))
+                    specs_df = df.iloc[:2].map(lambda x: np.nan if str(x).strip() == '-' else x)
+                    for col in specs_df.select_dtypes(include='object').columns:
+                        # 如果转换后至少有一个非 NaN 值，说明这一列是“数字型字符串”
+                        temp = pd.to_numeric(specs_df[col], errors='coerce')
+                        if not temp.isna().all():
+                            specs_df[col] = temp.astype('float64')
                     specs_df.to_excel(writer, sheet_name=sheet_name, startrow=0, index=False, header=True)
+
                     # 单独将规格单位写入XLSX
                     units = df.iloc[2:3]
                     units.to_excel(writer, sheet_name=sheet_name, startrow=3, index=False, header=False)
+
                     # 单独处理数据部分并写入XLSX
                     data_df = df.iloc[3:].copy()
                     sub_df = df.iloc[3:, 2:].copy()
