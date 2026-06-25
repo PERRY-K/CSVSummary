@@ -920,11 +920,13 @@ class GoldenReportGenerator:
         #     # 保存筛选结果
         #     df_Result.to_excel(writer, sheet_name="Summary", index=False)
 
-    def ProcessXLSX(self, PN_Client, PN_AAC, TimeStamp="xxxx_xxxx_xxxxxx"):
+    def Process_GoldenReport(self, PN_Client, PN_AAC, TimeStamp="xxxx_xxxx_xxxxxx"):
         """基于Golden报告模板写入数据..."""
         Map_Sheet = self.SheetNames
         ID_0 = self.ID_0
         ID_1 = self.ID_1
+        data_size = len(self.DF_Result)
+
         # 打开XLSX文件
         self.WB = openpyxl.load_workbook(self.Path_XLSXTemplate)
 
@@ -939,33 +941,39 @@ class GoldenReportGenerator:
         # 写入Total Golden基数样品ID数据
         self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="Total Golden", start_col='M', start_row=8, sw_border=True)
         self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="Total Golden", start_col='A', start_row=8, sw_border=True)
+        # 复制公式
+        self._CopyRowFormula(sheet_name="Total Golden", source_row=8, start_col="D", span_cols=9, span_rows=data_size, preserve_formatting=True)
         
         # 写入Qualcomm WB数据
         sheet_name = "QC_WB_Golden"
         if Map_Sheet[sheet_name] != "":
             self.logger.info(f"Writing data to sheet '{sheet_name}'..")
             df_Temp = self.Dict_SheetDF[sheet_name][[ID_1, ID_0, "OTP_RG", "OTP_BG"]]
-            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            df_Temp.insert(0, 'No.', range(1, data_size + 1))
             self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=8, sw_border=True)
             self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='I', start_row=8, sw_border=True)
             # 写入公式
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=8, len_col=4, data_rows=len(df_Temp))
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=8, len_col=4, data_rows=len(df_Temp))
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="D", fma_row=4, target_row=8, len_col=4, data_rows=len(df_Temp))
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MEDIAN", start_col="D", fma_row=5, target_row=8, len_col=4, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=8, len_col=4, data_rows=data_size)
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=8, len_col=4, data_rows=data_size)
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="D", fma_row=4, target_row=8, len_col=4, data_rows=data_size)
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MEDIAN", start_col="D", fma_row=5, target_row=8, len_col=4, data_rows=data_size)
+            # 复制公式
+            self._CopyRowFormula(sheet_name=sheet_name, source_row=8, start_col="F", span_cols=3, span_rows=data_size, preserve_formatting=True)
         
         # 写入MTK WB数据
         sheet_name = "MTK_WB_Golden"
         if Map_Sheet[sheet_name] != "":
             self.logger.info(f"Writing data to sheet '{sheet_name}'..")
             df_Temp = self.Dict_SheetDF[sheet_name][[ID_1, ID_0, "OTP_R", "OTP_Gr", "OTP_Gb", "OTP_B"]]
-            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            df_Temp.insert(0, 'No.', range(1, data_size + 1))
             self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=8, sw_border=True)
             self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='K', start_row=8, sw_border=True)
             # 写入公式
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=8, len_col=6, data_rows=len(df_Temp))
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=8, len_col=6, data_rows=len(df_Temp))
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="D", fma_row=4, target_row=8, len_col=6, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=8, len_col=6, data_rows=data_size)
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=8, len_col=6, data_rows=data_size)
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="D", fma_row=4, target_row=8, len_col=6, data_rows=data_size)
+            # 复制公式
+            self._CopyRowFormula(sheet_name=sheet_name, source_row=8, start_col="H", span_cols=3, span_rows=data_size, preserve_formatting=True)
 
         # 写入Qualcomm LSC数据
         List_QCLSC_Channel = ["QC_LSC_R", "QC_LSC_Gr", "QC_LSC_Gb", "QC_LSC_B"]
@@ -984,11 +992,18 @@ class GoldenReportGenerator:
             self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="QC_Shading data_total", start_col='B', start_row=10, sw_border=False)
             self._Write2Sheet(df=self.DF_Result[["No.", ID_1, ID_0]], sheet_name="QC_Shading data diff", start_col='A', start_row=5, sw_border=True)
             self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="QC_Shading data diff", start_col='BK', start_row=5, sw_border=True)
+            # 复制公式
+            self._CopyRowFormula(sheet_name="QC_G=(Gr+Gb)×0.5", source_row=3, start_col="E", span_cols=221, span_rows=data_size, preserve_formatting=True)
+            self._CopyRowFormula(sheet_name="QC_RG", source_row=4, start_col="E", span_cols=221, span_rows=data_size, preserve_formatting=True)
+            self._CopyRowFormula(sheet_name="QC_BG", source_row=4, start_col="E", span_cols=221, span_rows=data_size, preserve_formatting=True)
+            self._CopyRowFormula(sheet_name="QC_Y", source_row=4, start_col="E", span_cols=25, span_rows=data_size, preserve_formatting=True)
+            self._CopyRowFormula(sheet_name="QC_Shading data_total", source_row=10, start_col="E", span_cols=54, span_rows=data_size, preserve_formatting=True)
+            self._CopyRowFormula(sheet_name="QC_Shading data diff", source_row=5, start_col="D", span_cols=58, span_rows=data_size, preserve_formatting=True)
             # 写入4通道数据
             for sheet_name, header in zip(List_QCLSC_Channel, List_QCLSC_Header):
                 self.logger.info(f"Writing data to sheet '{sheet_name}'..")
                 df_Temp = self.Dict_SheetDF[sheet_name][header]
-                df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+                df_Temp.insert(0, 'No.', range(1, data_size + 1))
                 self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='B', start_row=3, sw_border=False)
 
         # 写入MTK LSC数据
@@ -996,11 +1011,16 @@ class GoldenReportGenerator:
         if Map_Sheet[sheet_name] != "":
             self.logger.info(f"Writing data to sheet '{sheet_name}'..")
             df_Temp = self.Dict_SheetDF[sheet_name].drop(columns=[ID_1, "Test time"])
-            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            df_Temp.insert(0, 'No.', range(1, data_size + 1))
             self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=2, sw_border=False)
             self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="MTK_LSC_Golden", start_col='AE', start_row=4, sw_border=True)
             self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="MTK_LSC_Corner", start_col='Q', start_row=4, sw_border=True)
             self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name="MTK_LSC_Corner", start_col='AG', start_row=4, sw_border=True)
+            # 复制公式
+            self._CopyRowFormula(sheet_name="MTK_LSC_Tmp", source_row=4, start_col="A", span_cols=28, span_rows=data_size, preserve_formatting=True)
+            self._CopyRowFormula(sheet_name="MTK_LSC_Golden", source_row=4, start_col="A", span_cols=30, span_rows=data_size, preserve_formatting=True)
+            self._CopyRowFormula(sheet_name="MTK_LSC_Corner", source_row=4, start_col="A", span_cols=30, span_rows=data_size, preserve_formatting=True)
+            self._CopyRowFormula(sheet_name="MTK_LSC_Corner", source_row=4, start_col="A", span_cols=32, span_rows=data_size, preserve_formatting=True)
 
         # 写入SFR数据
         sheet_name = "SFR"
@@ -1012,24 +1032,28 @@ class GoldenReportGenerator:
         if Map_Sheet[sheet_name] != "":
             self.logger.info(f"Writing data to sheet '{sheet_name}'..")
             df_Temp = self.Dict_SheetDF[sheet_name][List_DataHeader]
-            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            df_Temp.insert(0, 'No.', range(1, data_size + 1))
             self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=5, sw_border=True)
             self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='BP', start_row=5, sw_border=True)
             # 写入公式
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=5, len_col=26, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=5, len_col=26, data_rows=data_size)
+            # 复制公式
+            self._CopyRowFormula(sheet_name=sheet_name, source_row=5, start_col="AE", span_cols=36, span_rows=data_size, preserve_formatting=True)
 
         # 写入OB数据
         sheet_name = "Black Level"
         if Map_Sheet[sheet_name] != "":
             self.logger.info(f"Writing data to sheet '{sheet_name}'..")
             df_Temp = self.Dict_SheetDF[sheet_name][[ID_1, ID_0, "ob_R", "ob_Gr", "ob_Gb", "ob_B"]]
-            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            df_Temp.insert(0, 'No.', range(1, data_size + 1))
             self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='B', start_row=7, sw_border=True)
             self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='N', start_row=7, sw_border=True)
             # 写入公式
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="E", fma_row=2, target_row=7, len_col=4, data_rows=len(df_Temp))
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="E", fma_row=3, target_row=7, len_col=4, data_rows=len(df_Temp))
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="E", fma_row=4, target_row=7, len_col=4, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="E", fma_row=2, target_row=7, len_col=4, data_rows=data_size)
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="E", fma_row=3, target_row=7, len_col=4, data_rows=data_size)
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="E", fma_row=4, target_row=7, len_col=4, data_rows=data_size)
+            # 复制公式
+            self._CopyRowFormula(sheet_name=sheet_name, source_row=7, start_col="I", span_cols=5, span_rows=data_size, preserve_formatting=True)
 
         # 写入AEC数据
         sheet_name = "AEC"
@@ -1037,13 +1061,15 @@ class GoldenReportGenerator:
             self.logger.info(f"Writing data to sheet '{sheet_name}'..")
             df_Temp = self.Dict_SheetDF[sheet_name][[ID_1, ID_0, "Exposure"]]
             df_Temp.loc[:, 'Exposure'] = df_Temp['Exposure'] / 1000
-            df_Temp.insert(0, 'No.', range(1, len(df_Temp) + 1))
+            df_Temp.insert(0, 'No.', range(1, data_size + 1))
             self._Write2Sheet(df=df_Temp, sheet_name=sheet_name, start_col='A', start_row=7, sw_border=True)
             self._Write2Sheet(df=self.DF_Result[["Mark"]], sheet_name=sheet_name, start_col='F', start_row=7, sw_border=True)
             # 写入公式
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=7, len_col=1, data_rows=len(df_Temp))
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=7, len_col=1, data_rows=len(df_Temp))
-            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="D", fma_row=4, target_row=7, len_col=1, data_rows=len(df_Temp))
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=AVERAGE", start_col="D", fma_row=2, target_row=7, len_col=1, data_rows=data_size)
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MAX", start_col="D", fma_row=3, target_row=7, len_col=1, data_rows=data_size)
+            self._WriteFormula_Range(sheet_name=sheet_name, fma="=MIN", start_col="D", fma_row=4, target_row=7, len_col=1, data_rows=data_size)
+            # 复制公式
+            self._CopyRowFormula(sheet_name=sheet_name, source_row=7, start_col="E", span_cols=1, span_rows=data_size, preserve_formatting=True)
 
         # 保存XLSX文件
         ReportName = f"{PN_Client}_{PN_AAC}_Golden挑选报告_Vx_{TimeStamp}"
@@ -1051,12 +1077,23 @@ class GoldenReportGenerator:
         self.WB.save(Path_SaveReport)
         self.logger.info(f"Golden report saved: {Path_SaveReport}")
 
-    def Letter2Num(self, column_letter):
+    def Letter2Num(self, letter: str) -> int:
         """将Excel列字母转换为列号（A=1, B=2, ...）"""
-        column_letter = column_letter.upper()
+        letter = letter.upper()
         result = 0
-        for char in column_letter:
+        for char in letter:
             result = result * 26 + (ord(char) - ord('A') + 1)
+        return result
+    
+    def Num2Letter(self, index: int) -> str:
+        """将数字索引转换为列字母（1=A, 2=B, ...）"""
+        if index < 1:
+            raise ValueError("列索引必须大于等于1")
+        
+        result = ""
+        while index > 0:
+            index, remainder = divmod(index - 1, 26)
+            result = chr(65 + remainder) + result
         return result
     
     def _Write2Sheet(self, df, sheet_name, start_col='A', start_row=8, sw_border=True):
@@ -1068,20 +1105,48 @@ class GoldenReportGenerator:
             else:
                 start_col_num = start_col
 
-            # 写入数据并设置单元格样式
+            # 获取数据形状
+            n_rows, n_cols = df.shape
+            
+            # 第一步：批量写入所有数据
+            for row_idx, row_data in enumerate(df.values, start=start_row):
+                for col_idx, value in enumerate(row_data, start=start_col_num):
+                    sheet.cell(row=row_idx, column=col_idx, value=value)
+
+            # 第二步：批量设置样式（关键优化）
+            end_row = start_row + n_rows - 1
+            end_col = start_col_num + n_cols - 1
+            
             if sw_border:
-                for row_idx, row_data in enumerate(df.values, start=start_row):
-                    for col_idx, value in enumerate(row_data, start=start_col_num):
-                        cell = sheet.cell(row=row_idx, column=col_idx, value=value)
+                # 一次性设置边框和字体、对齐
+                for row in sheet.iter_rows(min_row=start_row, max_row=end_row,
+                                        min_col=start_col_num, max_col=end_col):
+                    for cell in row:
                         cell.font = self.font_calibri_10
                         cell.border = self.border_thin
                         cell.alignment = self.align_center
             else:
-                for row_idx, row_data in enumerate(df.values, start=start_row):
-                    for col_idx, value in enumerate(row_data, start=start_col_num):
-                        cell = sheet.cell(row=row_idx, column=col_idx, value=value)
+                # 只设置字体和对齐
+                for row in sheet.iter_rows(min_row=start_row, max_row=end_row,
+                                        min_col=start_col_num, max_col=end_col):
+                    for cell in row:
                         cell.font = self.font_calibri_10
                         cell.alignment = self.align_center
+
+            # # 写入数据并设置单元格样式
+            # if sw_border:
+            #     for row_idx, row_data in enumerate(df.values, start=start_row):
+            #         for col_idx, value in enumerate(row_data, start=start_col_num):
+            #             cell = sheet.cell(row=row_idx, column=col_idx, value=value)
+            #             cell.font = self.font_calibri_10
+            #             cell.border = self.border_thin
+            #             cell.alignment = self.align_center
+            # else:
+            #     for row_idx, row_data in enumerate(df.values, start=start_row):
+            #         for col_idx, value in enumerate(row_data, start=start_col_num):
+            #             cell = sheet.cell(row=row_idx, column=col_idx, value=value)
+            #             cell.font = self.font_calibri_10
+            #             cell.alignment = self.align_center
 
             return True
     
@@ -1103,13 +1168,109 @@ class GoldenReportGenerator:
 
         return True
 
-    def CopyFormula(self, Path_XLSX, visible_excel=True):
-        # 启动Excel应用
-        app = xw.App(visible=visible_excel)
-        wb = app.books.open(Path_XLSX)
+    def _CopyRowFormula(self, sheet_name, source_row=4, start_col="A", span_cols=3, span_rows=200, preserve_formatting=True):
+        """
+        复制Excel公式到指定范围的行
+        """
+        
+        # 参数验证
+        if source_row < 1:
+            raise ValueError("源行号必须大于等于1")
+        if span_rows < source_row:
+            raise ValueError(f"总行数({span_rows})必须大于等于源行号({source_row})")
+        if span_cols < 1:
+            raise ValueError("列数必须大于等于1")
+        
+        def adjust_formula(formula, row_offset) -> str:
+            """
+            调整公式中的相对行引用
+            """
+            if not formula or not isinstance(formula, str) or not formula.startswith('='):
+                return formula
+            
+            # 正则匹配单元格引用：列字母 + 可选的$ + 行号
+            pattern = r'([A-Za-z]+)(\$?)(\d+)'
+            
+            def adjust_match(match):
+                col = match.group(1)          # 列字母
+                dollar_sign = match.group(2)  # $符号
+                row_num = int(match.group(3)) # 行号
+                
+                # 如果行是绝对引用（有$），则保持行号不变
+                if dollar_sign == '$':
+                    return f"{col}${row_num}"
+                else:
+                    # 相对引用：调整行号
+                    new_row = row_num + row_offset
+                    return f"{col}{new_row}"
+            
+            # 替换所有单元格引用
+            return re.sub(pattern, adjust_match, formula)
+        
+        def get_column_range(start_col: str, span_cols: int) -> list[str]:
+            """获取列字母范围列表"""
+            start_idx = self.Letter2Num(start_col)
+            return [self.Num2Letter(i) for i in range(start_idx, start_idx + span_cols)]
+        
+        try:
+            # 获取要处理的列列表
+            columns_to_process = get_column_range(start_col, span_cols)
+            print(f"处理列: {', '.join(columns_to_process)}")
+            
+            # 检查工作表是否存在
+            if sheet_name not in self.WB.sheetnames:
+                available_sheets = ", ".join(self.WB.sheetnames)
+                raise ValueError(f"工作表 '{sheet_name}' 不存在。可用工作表: {available_sheets}")
+            
+            ws = self.WB[sheet_name]
 
-        # 处理
-        sheet_name = ""
-        sheet = wb.sheets[sheet_name]
-        return True
+            # 复制每一列的公式
+            for col in columns_to_process:
+                source_cell = ws[f"{col}{source_row}"]
+                source_value = source_cell.value
+                source_formula = str(source_value) if source_value is not None else ""
+                
+                # 检查是否是公式
+                is_formula = source_formula.startswith('=')
+                # 跳过非公式列
+                if not source_formula or not is_formula:
+                    print(f"列 {col}: 跳过（{source_formula[:30]}...）")
+                    continue
+                
+                print(f"列 {col}: {'公式' if is_formula else '值'} - {source_formula[:50]}...")
+                for target_row in range(source_row + 1, source_row + span_rows):
+                    row_offset = target_row - source_row
+                    adjusted_formula = adjust_formula(source_formula, row_offset)
+                    ws[f"{col}{target_row}"] = adjusted_formula
+                    
+                    # # 复制格式
+                    # if preserve_formatting:
+                    #     source_cell = ws[f"{col}{source_row}"]
+                    #     target_cell = ws[f"{col}{target_row}"]
+                        
+                    #     # 复制字体
+                    #     target_cell.font = openpyxl.styles.Font(
+                    #         name=source_cell.font.name,
+                    #         size=source_cell.font.size,
+                    #         bold=source_cell.font.bold,
+                    #         italic=source_cell.font.italic,
+                    #         color=source_cell.font.color)
+
+                    #     # 复制对齐
+                    #     target_cell.alignment = openpyxl.styles.Alignment(
+                    #         horizontal=source_cell.alignment.horizontal,
+                    #         vertical=source_cell.alignment.vertical,
+                    #         wrap_text=source_cell.alignment.wrap_text)
+
+                    #     # 复制边框
+                    #     target_cell.border = openpyxl.styles.Border(
+                    #         left=source_cell.border.left,
+                    #         right=source_cell.border.right,
+                    #         top=source_cell.border.top,
+                    #         bottom=source_cell.border.bottom)
+
+        except Exception as e:
+            print(f"处理文件时出错: {str(e)}")
+            raise
+        
 #======================================================================# << Function end

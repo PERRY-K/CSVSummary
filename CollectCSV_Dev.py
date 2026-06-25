@@ -400,7 +400,7 @@ def CollectCSV_task():
                                                      num_Set=2, 
                                                      logger=logger)
         GoldenReport.SelectSamples(TimeStamp=curTime)
-        GoldenReport.ProcessXLSX(PN_Client=Dict_kwargs_ProjectInfo["PN_Client"], PN_AAC=ProjectName, TimeStamp=curTime)
+        GoldenReport.Process_GoldenReport(PN_Client=Dict_kwargs_ProjectInfo["PN_Client"], PN_AAC=ProjectName, TimeStamp=curTime)
 
     # ====================================================================== # Configurations.
     logger.info("="*num_SplitLine + " Configurations.")

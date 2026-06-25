@@ -183,7 +183,7 @@ def MergeData(Path_ExcelFiles=[],
 
     # Merge the same type of data under different paths!!
     # 读取Excel文件数据并将所遍历数据追加至总数据变量中
-    missing_values = ['-nan(ind)', '=-nan(ind)', 'nan', 'NaN', 'NAN', 'NULL', 'null', '', 'None', 'none', 'NONE', 
+    missing_values = ['-nan(snan)', '-nan(ind)', '=-nan(ind)', 'nan', 'NaN', 'NAN', 'NULL', 'null', '', 'None', 'none', 'NONE', 
                       'NA', 'na', 'Na', '#N/A', '#NUM!', '#VALUE!', '#NAME?']
     try:
         df_Data = pd.read_csv(Path_ExcelFiles[0], sep=Str_Sep, na_values=missing_values, encoding=ECD)
