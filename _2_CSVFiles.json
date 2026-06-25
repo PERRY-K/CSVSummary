@@ -1,0 +1,26 @@
+{
+    "FileName_TestItem": [
+        "Filter_P1.1_20260425",
+        "_W08FX35_DoThink_Image_V1_MiDarkTest_VE1",
+        "_W08FX35_DoThink_Image_V1_MiSFR_VD11"
+
+    ],
+
+    "SheetName_GoldenReport": {
+        "QC_WB_Golden": "_W08FX35_DoThink_OTP_V1_AWB_QC",
+        "MTK_WB_Golden": "_W08FX35_DoThink_OTP_V1_AWB_MTK",
+        "QC_LSC_R": "QCOM_LSC_R",
+        "QC_LSC_Gr": "QCOM_LSC_Gr",
+        "QC_LSC_Gb": "QCOM_LSC_Gb",
+        "QC_LSC_B": "QCOM_LSC_B",
+        "MTK_LSC_Raw_data": "resultssummary",
+        "SFR": "_W08FX35_DoThink_Image_V1_MiSFR_VD11",
+        "Black Level": "_W08FX35_DoThink_Image_V1_MiDarkTest_VE1",
+        "AEC": "_W08FX35_DoThink_OTP_V1_AEC",
+        "AF-QC": "",
+        "AF-MTK": "",
+        "QC_PD offset LR(Vbin)": "",
+        "QC_PD offset TB(Hbin)": "",
+        "OIS": ""
+    }
+}

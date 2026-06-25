@@ -18,9 +18,9 @@ logs
 *.sw*
 
 # 忽略项目配置文件
-_1_Configurations.ini
-_2_CSVFiles.json
-AAC_Logo.ico
+# _1_Configurations.ini
+# _2_CSVFiles.json
+# AAC_Logo.ico
 Pyinstaller_CMD.txt
 CSVSummary.spec
 /build
